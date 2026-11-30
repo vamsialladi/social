@@ -20,7 +20,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest
+@SpringBootTest(properties = {
+        "app.admin.email=admin@test.com",
+        "app.admin.password=admin123"
+})
 @AutoConfigureMockMvc
 class NewFrontendFeaturesContractIntegrationTest {
 
@@ -99,7 +102,7 @@ class NewFrontendFeaturesContractIntegrationTest {
         String ownerProfileId = objectMapper.readTree(ownerProfileResult.getResponse().getContentAsString())
                 .path("data").path("userId").asText();
 
-        mockMvc.perform(post("/api/profiles/" + ownerProfileId + "/endorsements")
+        MvcResult createdResult = mockMvc.perform(post("/api/profiles/" + ownerProfileId + "/endorsements")
                         .header("Authorization", "Bearer " + writerToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -107,13 +110,53 @@ class NewFrontendFeaturesContractIntegrationTest {
                                 "visibility", "Public"
                         ))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.endorsementMessage").value("A dependable collaborator."));
+                .andExpect(jsonPath("$.data.endorsementMessage").value("A dependable collaborator."))
+                .andReturn();
+        String endorsementId = objectMapper.readTree(createdResult.getResponse().getContentAsString())
+                .path("data").path("endorsementId").asText();
+
+        mockMvc.perform(get("/api/profiles/" + ownerProfileId + "/endorsements")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].endorsementMessage")
+                        .value("A dependable collaborator."));
 
         mockMvc.perform(get("/api/profiles/" + ownerProfileId)
                         .header("Authorization", "Bearer " + ownerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.endorsements[0].endorsementMessage")
                         .value("A dependable collaborator."));
+
+        mockMvc.perform(put("/api/profiles/" + ownerProfileId + "/endorsements/" + endorsementId)
+                        .header("Authorization", "Bearer " + writerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "endorsementMessage", "An excellent collaborator.",
+                                "visibility", "Public"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.endorsementMessage").value("An excellent collaborator."));
+
+        mockMvc.perform(delete("/api/profiles/" + ownerProfileId + "/endorsements/" + endorsementId)
+                        .header("Authorization", "Bearer " + writerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deleted").value(true));
+
+        mockMvc.perform(get("/api/profiles/" + ownerProfileId + "/endorsements"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isEmpty());
+    }
+
+    @Test
+    void endorsementSubmissionWithoutCredentialsExplainsSignInRequirement() throws Exception {
+        mockMvc.perform(post("/api/profiles/recipient/endorsements")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "endorsementMessage", "A dependable collaborator."
+                        ))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.message")
+                        .value("A valid sign-in is required to submit an endorsement."));
     }
 
     @Test

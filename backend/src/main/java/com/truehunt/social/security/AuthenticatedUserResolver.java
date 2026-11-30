@@ -39,9 +39,13 @@ public class AuthenticatedUserResolver {
     }
 
     public String requireEmail(HttpServletRequest request) {
+        return requireEmail(request, "A valid sign-in is required for this request.");
+    }
+
+    public String requireEmail(HttpServletRequest request, String errorMessage) {
         String email = resolveEmail(request);
         if (email == null) {
-            throw new UnauthorizedException("A valid sign-in is required for contact requests.");
+            throw new UnauthorizedException(errorMessage);
         }
         return email;
     }

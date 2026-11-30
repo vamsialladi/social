@@ -840,7 +840,7 @@ function Home({
     let uploadedMedia = null
     if (draftMedia?.file) {
       try {
-        const res = await api.uploadMedia(draftMedia.file)
+        const res = await api.uploadMedia(draftMedia.file, 'post')
         uploadedMedia = {
           url: res.url,
           fileName: res.fileName,

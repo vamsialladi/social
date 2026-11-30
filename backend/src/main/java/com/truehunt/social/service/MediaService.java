@@ -61,7 +61,8 @@ public class MediaService {
             validateImageFile(file, MAX_GROUP_PHOTO_SIZE_BYTES, "10 MB", GROUP_PHOTO_CONTENT_TYPES);
         } else if (isImageFile(file)) {
             // Page-post images are checked by the existing client-side NSFWJS upload flow.
-            if (!"connection-group-post".equalsIgnoreCase(category)) {
+            if (!"connection-group-post".equalsIgnoreCase(category)
+                    && !"post".equalsIgnoreCase(category)) {
                 moderateImage(file);
             }
         }

@@ -89,6 +89,14 @@ class MediaServiceGroupPhotoTest {
         verify(contentSafetyService, never()).checkImage(any(byte[].class));
     }
 
+    @Test
+    void doesNotRequireBackendScannerForClientModeratedPostImages() {
+        MediaService service = createService();
+
+        assertDoesNotThrow(() -> service.uploadFile(imageFile(3), "post"));
+        verify(contentSafetyService, never()).checkImage(any(byte[].class));
+    }
+
     private MediaService createService() {
         contentSafetyService = mock(ContentSafetyService.class);
         when(contentSafetyService.checkImage(any(byte[].class)))

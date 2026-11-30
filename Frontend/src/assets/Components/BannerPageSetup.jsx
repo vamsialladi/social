@@ -3511,21 +3511,13 @@ export default function BannerPageSetup({ storageKey }) {
                 type="text"
                 value={page.publicUrl}
                 onChange={(event) => updateField('publicUrl', event.target.value)}
-                placeholder="Add your unique LinkedIn address"
+                placeholder="Add your unique Truehunt address"
                 pattern="[A-Za-z0-9][A-Za-z0-9-]{0,61}[A-Za-z0-9]"
                 title="Use 2-63 letters, numbers, or hyphens."
                 maxLength={63}
                 required
               />
             </div>
-            <a
-              className="network-page-setup-link"
-              href="https://www.linkedin.com/help/linkedin/answer/a553761"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Learn more about the Banner Public URL
-            </a>
           </label>
 
           <label className="network-page-setup-field">

@@ -218,6 +218,8 @@ class PasswordValidationIntegrationTest {
                 .andReturn();
         String userId = objectMapper.readTree(regRes.getResponse().getContentAsString())
                 .path("data").path("userId").asText();
+        String token = objectMapper.readTree(regRes.getResponse().getContentAsString())
+                .path("data").path("token").asText();
 
         // Reject invalid new password
         mockMvc.perform(post("/api/settings/change-password")
@@ -264,6 +266,8 @@ class PasswordValidationIntegrationTest {
 
         // Succeed with valid current + new + confirm password
         mockMvc.perform(post("/api/settings/change-password")
+                        .header("Authorization", "Bearer " + token)
+                        .header("X-User-Email", "stale.cached.email@truehunt.in")
                         .header("X-User-Id", userId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""

@@ -3015,27 +3015,6 @@
             delete next[targetProfileId]
             return next
           })
-          try {
-            const refreshedEndorsements = await api.getProfileEndorsements(targetProfileId)
-            if (!Array.isArray(refreshedEndorsements)) {
-              throw new Error('The server returned an invalid endorsements list.')
-            }
-            setRemoteEndorsementsByProfile((current) => ({
-              ...current,
-              [targetProfileId]: mergeProfileEndorsements(
-                [createdEndorsement],
-                refreshedEndorsements,
-              ),
-            }))
-          } catch (refreshError) {
-            console.error('Endorsement was saved, but the profile could not be refreshed:', refreshError)
-            setEndorsementLoadErrorsByProfile((current) => ({
-              ...current,
-              [targetProfileId]: refreshError instanceof Error
-                ? refreshError.message
-                : 'Endorsement was saved, but the profile could not be refreshed.',
-            }))
-          }
         }
 
         closeEndorsementForm()
@@ -3565,7 +3544,6 @@
                   ? 'Update your endorsement for this profile.'
                   : 'Your endorsement will be saved on this profile and visible to profile visitors.'}
               </p>
-              {endorsementError && <p className="profile-empty-hint" role="alert">{endorsementError}</p>}
               {(editingEndorsementId ? endorsementFormGroups : endorsementResponseFormGroups).map((group) => (
                 <section className="endorsement-form-section" key={group.title}>
                   <h3>{group.title}</h3>
@@ -3574,6 +3552,11 @@
                   </div>
                 </section>
               ))}
+              {endorsementError && (
+                <p className="profile-empty-hint" role="alert" aria-live="assertive">
+                  {endorsementError}
+                </p>
+              )}
               <div className="endorsement-form-actions">
                 <button
                   type="button"

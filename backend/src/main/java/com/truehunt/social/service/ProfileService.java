@@ -1240,16 +1240,7 @@ public class ProfileService {
                 return profileRepository.save(profile);
             }
 
-            ProfileEntity newProfile = new ProfileEntity();
-            newProfile.setUserId(clean);
-            if (clean.contains("@")) {
-                newProfile.setEmail(clean);
-                String prefix = clean.substring(0, clean.indexOf('@')).trim();
-                newProfile.setName(!prefix.isEmpty() ? prefix : "Cinema Professional");
-            } else {
-                newProfile.setName("Cinema Professional");
-            }
-            return profileRepository.save(newProfile);
+            throw new ResourceNotFoundException("Profile", "id", clean);
         }
 
         // Fallback to 1000001 / pro@truehunt.in only if not found

@@ -55,7 +55,10 @@ public class EndorsementController {
                 endorsementService.createEndorsement(
                         profileId,
                         endorsement,
-                        authenticatedUserResolver.requireEmail(request)
+                        authenticatedUserResolver.requireEmail(
+                                request,
+                                "A valid sign-in is required to submit an endorsement."
+                        )
                 )
         ));
     }
@@ -72,7 +75,10 @@ public class EndorsementController {
                         profileId,
                         endorsementId,
                         endorsement,
-                        authenticatedUserResolver.requireEmail(request)
+                        authenticatedUserResolver.requireEmail(
+                                request,
+                                "A valid sign-in is required to manage endorsements."
+                        )
                 )
         ));
     }
@@ -86,7 +92,10 @@ public class EndorsementController {
         endorsementService.deleteEndorsement(
                 profileId,
                 endorsementId,
-                authenticatedUserResolver.requireEmail(request)
+                authenticatedUserResolver.requireEmail(
+                        request,
+                        "A valid sign-in is required to manage endorsements."
+                )
         );
         return ResponseEntity.ok(ApiResponse.success(Map.of("deleted", true)));
     }

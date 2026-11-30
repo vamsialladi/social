@@ -10,6 +10,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
 import { api } from '../services/api';
+import { api as socialApi } from '../api';
 
 import ProfileHeader from '../components/profile/ProfileHeader';
 import ProfileAbout from '../components/profile/ProfileAbout';
@@ -37,6 +38,12 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [connected, setConnected] = useState(false);
+  const [endorsementsState, setEndorsementsState] = useState({
+    profileId: '',
+    items: [],
+    loading: false,
+    error: '',
+  });
 
   // Modal visibility states
   const [showEditProfileModal, setShowEditProfileModal] = useState(false);
@@ -79,6 +86,45 @@ export default function ProfilePage() {
   useEffect(() => {
     loadProfile();
   }, [loadProfile]);
+
+  const endorsementProfileId = String(profile?.userId || profile?.id || '');
+
+  useEffect(() => {
+    if (!endorsementProfileId) return undefined;
+
+    let isCurrent = true;
+    socialApi.getProfileEndorsements(endorsementProfileId)
+      .then((items) => {
+        if (!Array.isArray(items)) {
+          throw new Error('The server returned an invalid endorsements list.');
+        }
+        if (isCurrent) {
+          setEndorsementsState({
+            profileId: endorsementProfileId,
+            items,
+            loading: false,
+            error: '',
+          });
+        }
+      })
+      .catch((endorsementError) => {
+        console.error('Could not load profile endorsements:', endorsementError);
+        if (isCurrent) {
+          setEndorsementsState({
+            profileId: endorsementProfileId,
+            items: [],
+            loading: false,
+            error: endorsementError instanceof Error
+              ? endorsementError.message
+              : 'Could not load endorsements.',
+          });
+        }
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [endorsementProfileId]);
 
   useEffect(() => {
     const normalize = (value) => String(value || '').trim().toLowerCase();
@@ -366,6 +412,11 @@ export default function ProfilePage() {
     );
   }
 
+  const endorsements = endorsementsState.profileId === endorsementProfileId
+    ? endorsementsState.items
+    : [];
+  const isEndorsementStateCurrent = endorsementsState.profileId === endorsementProfileId;
+
   return (
     <div style={{ backgroundColor: 'var(--color-bg-page)', minHeight: '90vh', paddingBottom: '80px' }}>
       
@@ -420,6 +471,67 @@ export default function ProfilePage() {
               isOwner={isOwner}
               onEdit={() => setShowEditProfileModal(true)}
             />
+
+            {/* Endorsements */}
+            <section
+              className="card"
+              aria-labelledby="profile-endorsements-title"
+              style={{
+                borderRadius: 'var(--radius-lg)',
+                padding: '24px 28px',
+                backgroundColor: 'var(--color-white)',
+                border: '1px solid var(--color-border)',
+                boxShadow: 'var(--shadow-card)',
+                marginBottom: '20px',
+              }}
+            >
+              <h3
+                id="profile-endorsements-title"
+                style={{ fontSize: '19px', color: 'var(--color-navy)', margin: '0 0 14px', fontWeight: 700 }}
+              >
+                Endorsements ({endorsements.length})
+              </h3>
+              {(!isEndorsementStateCurrent || endorsementsState.loading) && (
+                <p role="status" style={{ color: 'var(--color-text-muted)', margin: 0 }}>
+                  Loading endorsements…
+                </p>
+              )}
+              {isEndorsementStateCurrent && endorsementsState.error && (
+                <p role="alert" style={{ color: 'var(--color-maroon)', margin: 0 }}>
+                  Could not load endorsements: {endorsementsState.error}
+                </p>
+              )}
+              {isEndorsementStateCurrent
+                && !endorsementsState.loading
+                && !endorsementsState.error
+                && endorsements.length === 0 && (
+                <p style={{ color: 'var(--color-text-muted)', margin: 0 }}>
+                  No endorsements yet.
+                </p>
+              )}
+              {endorsements.length > 0 && (
+                <div style={{ display: 'grid', gap: '12px' }}>
+                  {endorsements.map((endorsement) => (
+                    <article
+                      key={endorsement.endorsementId || endorsement.id || `${endorsement.endorserProfileId}-${endorsement.createdAt}`}
+                      style={{
+                        padding: '14px 16px',
+                        border: '1px solid var(--color-border-subtle)',
+                        borderRadius: 'var(--radius-md)',
+                      }}
+                    >
+                      <p style={{ color: 'var(--color-text-secondary)', lineHeight: 1.6, margin: '0 0 8px' }}>
+                        {endorsement.endorsementMessage}
+                      </p>
+                      <p style={{ color: 'var(--color-text-muted)', fontSize: '13px', margin: 0 }}>
+                        {endorsement.endorserName || 'TrueHunt member'}
+                        {endorsement.endorserProfession ? ` · ${endorsement.endorserProfession}` : ''}
+                      </p>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
 
             {/* Activity & Posts */}
             <ProfileActivity 

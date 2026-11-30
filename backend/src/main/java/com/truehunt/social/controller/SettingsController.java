@@ -160,7 +160,12 @@ public class SettingsController {
             @RequestHeader(value = "X-User-Id", required = false) String userId,
             Authentication authentication
     ) {
-        return ResponseEntity.ok(ApiResponse.success(settingsService.changePassword(req, resolveCaller(userEmail, userId, authentication))));
+        String caller = authentication != null
+                && authentication.isAuthenticated()
+                && !"anonymousUser".equals(authentication.getPrincipal())
+                ? authentication.getName()
+                : resolveCaller(userEmail, userId, null);
+        return ResponseEntity.ok(ApiResponse.success(settingsService.changePassword(req, caller)));
     }
 
     @PostMapping("/delete-account")
