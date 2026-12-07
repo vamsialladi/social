@@ -31,5 +31,6 @@ export function mapSocialOpportunityToJob(post) {
     deadline: details.applicationDeadline || details.auditionDate || 'Not specified',
     description: description || 'No description provided.',
     requirements: [],
+    applied: Boolean(post.applied),
   }
 }

@@ -330,6 +330,26 @@ class BackendFrontendContractIntegrationTest {
         assertEquals(initialApps + 1, afterJob.getApplicationsCount());
         assertFalse(jobApplicationRepository.findAll().isEmpty());
 
+        mockMvc.perform(post("/api/jobs/job-1/applications")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "applicantName": "Meera Nair",
+                                  "applicantEmail": " MEERA@CINEMA.IN ",
+                                  "phone": "+91 9876543210",
+                                  "portfolioLink": "https://truehunt.in/reel",
+                                  "pitchNote": "Applying again should not create another application."
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.alreadyApplied").value(true));
+
+        assertEquals(initialApps + 1, jobRepository.findById("job-1").orElseThrow().getApplicationsCount());
+        assertEquals(1, jobApplicationRepository.findAll().stream()
+                .filter(application -> "job-1".equals(application.getJobId())
+                        && "meera@cinema.in".equalsIgnoreCase(application.getApplicantEmail()))
+                .count());
+
         mockMvc.perform(post("/api/investment-interests")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""

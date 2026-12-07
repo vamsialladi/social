@@ -826,6 +826,12 @@ export default function CastingPage({
     }))
   }
 
+  function viewModellingApplications(post) {
+    window.dispatchEvent(new CustomEvent('truehunt-view-opportunity-applications', {
+      detail: { post },
+    }))
+  }
+
   function applyForModellingRequirement(post) {
     window.dispatchEvent(new CustomEvent('truehunt-apply-opportunity', {
       detail: { post },
@@ -949,8 +955,8 @@ export default function CastingPage({
 
   if (!isAuthenticated) {
     return (
-      <main style={pageStyle}>
-        <section style={cardStyle} aria-labelledby="casting-sign-in-title">
+      <main className="casting-page" style={pageStyle}>
+        <section className="casting-page-card" style={cardStyle} aria-labelledby="casting-sign-in-title">
           <button type="button" onClick={onBack} style={backButtonStyle}>
             <ArrowLeft size={17} aria-hidden="true" /> Back to social
           </button>
@@ -964,8 +970,8 @@ export default function CastingPage({
   }
 
   return (
-    <main style={pageStyle}>
-      <section style={{ ...cardStyle, width: 'min(980px, 100%)' }} aria-labelledby="casting-page-title">
+    <main className="casting-page" style={pageStyle}>
+      <section className="casting-page-card" style={{ ...cardStyle, width: 'min(980px, 100%)' }} aria-labelledby="casting-page-title">
         {isRequirementWizardOpen ? (
           <ModellingRequirementWizard
             editingPost={editingRequirement}
@@ -979,7 +985,7 @@ export default function CastingPage({
             </button>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '20px', marginTop: '24px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                <span style={iconStyle}><Camera size={22} aria-hidden="true" /></span>
+                <span className="casting-title-icon" style={iconStyle}><Camera size={22} aria-hidden="true" /></span>
                 <div>
                   <p style={eyebrowStyle}>MODELLING</p>
                   <h1 id="casting-page-title" style={titleStyle}>Modelling Talent</h1>
@@ -1047,6 +1053,7 @@ export default function CastingPage({
                               type="button"
                               className="modelling-requirement-apply-button"
                               onClick={() => applyForModellingRequirement(post)}
+                              disabled={post.applied}
                             >
                               {post.applied ? '✓ Applied' : 'Apply'}
                             </button>
@@ -1054,6 +1061,13 @@ export default function CastingPage({
                         </div>
                         {isOwnPost && (
                           <div className="modelling-requirement-owner-actions">
+                            <button
+                              type="button"
+                              className="modelling-requirement-applications-button"
+                              onClick={() => viewModellingApplications(post)}
+                            >
+                              View Applications ({post.applicationsCount || 0})
+                            </button>
                             <button
                               type="button"
                               className="modelling-requirement-edit-button"
@@ -1083,7 +1097,7 @@ export default function CastingPage({
             {isLoading ? (
               <p style={{ marginTop: '24px', color: '#586270' }}>Loading modelling profiles…</p>
             ) : talents.length === 0 ? (
-              <div style={{ marginTop: '24px', padding: '28px 20px', border: '1px dashed #cfd6de', borderRadius: '12px', textAlign: 'center', color: '#586270' }}>
+              <div className="casting-empty-state" style={{ marginTop: '24px', padding: '28px 20px', border: '1px dashed #cfd6de', borderRadius: '12px', textAlign: 'center', color: '#586270' }}>
                 No modelling talent profiles yet. Add your profile to get started.
               </div>
             ) : (
@@ -1163,6 +1177,7 @@ export default function CastingPage({
                           key={photo}
                           src={photo}
                           alt={`${talent.fullName}, photo ${index + 1}`}
+                          className="casting-photo-card"
                           style={{ ...photoCardStyle, ...photoImageStyle }}
                         />
                       ))}
@@ -1195,7 +1210,7 @@ export default function CastingPage({
               <ArrowLeft size={17} aria-hidden="true" /> Back to Modelling Talent
             </button>
             <div style={{ display: 'flex', alignItems: 'center', gap: '14px', margin: '24px 0 8px' }}>
-              <span style={iconStyle}><Camera size={22} aria-hidden="true" /></span>
+              <span className="casting-title-icon" style={iconStyle}><Camera size={22} aria-hidden="true" /></span>
               <div>
                 <p style={eyebrowStyle}>MODELLING</p>
                 <h1 id="casting-page-title" style={titleStyle}>
@@ -1316,6 +1331,7 @@ export default function CastingPage({
                     {photos.map((photo, index) => (
                       <div
                         key={`${photo.url || photo.file?.name || photo.preview}-${index}`}
+                        className="casting-photo-card"
                         style={photoCardStyle}
                       >
                         <img src={photo.preview} alt={`Selected photo ${index + 1}`} style={photoImageStyle} />

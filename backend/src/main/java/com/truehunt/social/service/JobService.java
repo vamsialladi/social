@@ -76,7 +76,24 @@ public class JobService {
                 .orElseThrow(() -> new ResourceNotFoundException("Job", "id", id));
     }
 
-    public Map<String, Object> apply(String jobId, JobApplicationRequest app) {
+    public synchronized Map<String, Object> apply(String jobId, JobApplicationRequest app) {
+        String applicantEmail = app.getApplicantEmail().trim().toLowerCase(Locale.ROOT);
+        boolean alreadyApplied = jobApplicationRepository != null
+                && jobApplicationRepository.existsByJobIdAndApplicantEmailIgnoreCase(jobId, applicantEmail);
+        synchronized (applications) {
+            alreadyApplied = alreadyApplied || applications.stream().anyMatch(application ->
+                    jobId.equals(application.get("jobId"))
+                            && applicantEmail.equalsIgnoreCase(String.valueOf(application.get("applicantEmail"))));
+        }
+        if (alreadyApplied) {
+            Map<String, Object> response = new HashMap<>();
+            response.put("jobId", jobId);
+            response.put("message", "You have already applied for this job.");
+            response.put("status", "SUBMITTED");
+            response.put("alreadyApplied", true);
+            return response;
+        }
+
         JobDto job = null;
         if (jobRepository != null) {
             job = jobRepository.findById(jobId).map(this::toDto).orElse(null);
@@ -96,7 +113,7 @@ public class JobService {
             entity.setJobId(jobId);
             entity.setJobTitle(job != null && job.getTitle() != null ? job.getTitle() : app.getJobTitle());
             entity.setApplicantName(app.getApplicantName());
-            entity.setApplicantEmail(app.getApplicantEmail());
+            entity.setApplicantEmail(applicantEmail);
             entity.setPhone(app.getApplicantPhone());
             entity.setPortfolioLink(app.getPortfolioLink());
             entity.setExperience(app.getExperience());
@@ -112,7 +129,7 @@ public class JobService {
         record.put("id", appId);
         record.put("jobId", jobId);
         record.put("applicantName", app.getApplicantName());
-        record.put("applicantEmail", app.getApplicantEmail());
+        record.put("applicantEmail", applicantEmail);
         record.put("appliedAt", new Date().toString());
         record.put("status", "SUBMITTED");
         applications.add(record);

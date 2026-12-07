@@ -44,7 +44,9 @@ export default function JobDetailsPage() {
           const socialPostId = id.slice(SOCIAL_OPPORTUNITY_ID_PREFIX.length);
           const opportunities = await socialApi.getOpportunities();
           const post = opportunities.find((item) => String(item.id) === socialPostId);
-          setJob(mapSocialOpportunityToJob(post));
+          const socialJob = mapSocialOpportunityToJob(post);
+          setApplied(Boolean(socialJob?.applied));
+          setJob(socialJob);
           return;
         }
 
@@ -94,7 +96,7 @@ export default function JobDetailsPage() {
     e.preventDefault();
     setSubmitting(true);
     try {
-      await api.jobs.apply(job.id, {
+      const result = await api.jobs.apply(job.id, {
         applicantName,
         applicantEmail,
         portfolioLink,
@@ -103,9 +105,12 @@ export default function JobDetailsPage() {
       });
       setApplied(true);
       setShowApplyModal(false);
-      showNotification(`Application submitted successfully for ${job.title}! (Demo Sync)`, 'success');
-    } catch {
-      showNotification('Failed to submit application', 'error');
+      showNotification(result?.alreadyApplied
+        ? `You have already applied for ${job.title}.`
+        : `Application submitted successfully for ${job.title}! (Demo Sync)`,
+      result?.alreadyApplied ? 'info' : 'success');
+    } catch (error) {
+      showNotification(error instanceof Error ? error.message : 'Failed to submit application', 'error');
     } finally {
       setSubmitting(false);
     }

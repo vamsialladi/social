@@ -824,6 +824,12 @@ html {
   }
 }
 
+@media (max-width: 1024px) {
+  .linkedin-navbar-inner {
+    padding-inline: 20px;
+  }
+}
+
 @media (max-width: 640px) {
   .linkedin-navbar {
     width: auto;

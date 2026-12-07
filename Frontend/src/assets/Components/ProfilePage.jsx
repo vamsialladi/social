@@ -4089,27 +4089,40 @@
                                   <>
                                     {post.title && <h4>{post.title}</h4>}
                                     {post.content && <p>{post.content}</p>}
-                                    {isOwnerView && (
-                                      <div className="profile-post-owner-actions">
-                                        <button
-                                          className="profile-post-edit-button"
-                                          type="button"
-                                          onClick={() => startEditingProfilePost(post)}
-                                        >
-                                          Edit
-                                        </button>
-                                        <button
-                                          className="profile-post-delete-button"
-                                          type="button"
-                                          onClick={() => deleteProfilePost(post.id)}
-                                          aria-label={`Delete post ${post.title || post.content || ''}`}
-                                          title="Delete post"
-                                        >
-                                          <Trash2 size={15} aria-hidden="true" />
-                                          Delete
-                                        </button>
-                                      </div>
-                                    )}
+                                    <div className="profile-post-owner-actions">
+                                      <button
+                                        className="profile-post-view-button"
+                                        type="button"
+                                        onClick={() => {
+                                          window.dispatchEvent(new CustomEvent('truehunt-open-saved-post', {
+                                            detail: { post },
+                                          }))
+                                        }}
+                                      >
+                                        View post
+                                      </button>
+                                      {isOwnerView && (
+                                        <>
+                                          <button
+                                            className="profile-post-edit-button"
+                                            type="button"
+                                            onClick={() => startEditingProfilePost(post)}
+                                          >
+                                            Edit
+                                          </button>
+                                          <button
+                                            className="profile-post-delete-button"
+                                            type="button"
+                                            onClick={() => deleteProfilePost(post.id)}
+                                            aria-label={`Delete post ${post.title || post.content || ''}`}
+                                            title="Delete post"
+                                          >
+                                            <Trash2 size={15} aria-hidden="true" />
+                                            Delete
+                                          </button>
+                                        </>
+                                      )}
+                                    </div>
                                   </>
                                 )}
                               </div>

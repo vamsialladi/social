@@ -428,9 +428,28 @@
 
 .modelling-requirement-owner-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   padding-top: 10px;
   border-top: 1px solid #e3e7ec;
+}
+
+.modelling-requirement-applications-button {
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid #8b2332;
+  border-radius: 7px;
+  background: #8b2332;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.modelling-requirement-applications-button:hover {
+  border-color: #741b28;
+  background: #741b28;
 }
 
 .modelling-requirement-edit-button,
@@ -494,6 +513,11 @@
   color: #fff;
 }
 
+.modelling-requirement-apply-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
 .modelling-requirement-share-button:focus-visible,
 .modelling-requirement-apply-button:focus-visible {
   outline: 3px solid rgba(139, 35, 50, 0.25);
@@ -544,4 +568,147 @@
   .casting-owner-actions {
     gap: 5px;
   }
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page {
+  background: #171a20 !important;
+  color: #e5e7eb !important;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card {
+  border-color: #363c46 !important;
+  background: #20242b !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28) !important;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card :is(h1, h2, h3, label, strong) {
+  color: #e5e7eb !important;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card > p:not([role="status"]):not([role="alert"]),
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-header > p:not(.modelling-requirement-eyebrow),
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-progress small,
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-confirmation,
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-field,
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirements-header p,
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirements-empty,
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-card-meta,
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-card-copy,
+.cinemans-page.is-dark .social-casting-page .casting-page-card .casting-height-conversion {
+  color: #aeb6c2 !important;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card [role="alert"] {
+  color: #ffaaa3 !important;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-eyebrow {
+  color: #ff9ca8 !important;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card > button:not(.casting-add-button),
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-back {
+  color: #c2c9d3 !important;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card .casting-title-icon {
+  background: #3b2b30 !important;
+  color: #ffb4be !important;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card .casting-empty-state {
+  border-color: #454c58 !important;
+  background: #262b33 !important;
+  color: #aeb6c2 !important;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirements-section,
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-owner-actions {
+  border-color: #363c46;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-card,
+.cinemans-page.is-dark .social-casting-page .casting-page-card article:not(.modelling-requirement-card) {
+  border-color: #363c46 !important;
+  background: #262b33 !important;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card article > p {
+  color: #aeb6c2 !important;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-card-byline,
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-card-byline span,
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-card-meta,
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-card-copy {
+  color: #aeb6c2;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-card-byline span {
+  color: #ff9ca8;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card input:not([type="checkbox"]):not([type="file"]),
+.cinemans-page.is-dark .social-casting-page .casting-page-card select,
+.cinemans-page.is-dark .social-casting-page .casting-page-card textarea {
+  border-color: #454c58 !important;
+  background: #191d23 !important;
+  color: #e5e7eb !important;
+  color-scheme: dark;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card input::placeholder,
+.cinemans-page.is-dark .social-casting-page .casting-page-card textarea::placeholder {
+  color: #929ba8;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card input[type="checkbox"] {
+  accent-color: #b94354;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card label span {
+  color: #e5e7eb !important;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card .casting-photo-card {
+  background: #191d23 !important;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-progress > div,
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-previous,
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-actions button:disabled {
+  background: #363c46;
+  color: #c2c9d3;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-edit-button,
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-share-button,
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-applications-button,
+.cinemans-page.is-dark .social-casting-page .casting-page-card .casting-edit-button,
+.cinemans-page.is-dark .social-casting-page .casting-page-card .home-investor-interest {
+  border-color: #8b3542;
+  background: #282d35;
+  color: #f0b4bc;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card .casting-owner-actions > button:not(.casting-edit-button) {
+  border-color: #754147 !important;
+  background: #33272b !important;
+  color: #ffaaa3 !important;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-delete-button {
+  border-color: #754147;
+  background: #33272b;
+  color: #ffaaa3;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card .modelling-requirement-applications-button:hover {
+  border-color: #a94352;
+  background: #a94352;
+}
+
+.cinemans-page.is-dark .social-casting-page .casting-page-card .casting-profile-avatar {
+  background: #3b2b30;
+  color: #ffb4be;
 }

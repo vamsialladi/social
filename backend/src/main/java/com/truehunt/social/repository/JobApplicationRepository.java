@@ -7,5 +7,6 @@ import java.util.List;
 
 public interface JobApplicationRepository extends JpaRepository<JobApplicationEntity, String> {
     List<JobApplicationEntity> findAllByOrderBySubmittedAtDesc();
+    boolean existsByJobIdAndApplicantEmailIgnoreCase(String jobId, String applicantEmail);
 }
 

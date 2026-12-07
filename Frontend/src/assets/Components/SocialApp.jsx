@@ -343,6 +343,7 @@ function ProfileAvatarPlaceholder() {
 
 function Navigation({
   activeNavigation,
+  isDarkMode,
   setActiveNavigation,
   unreadMessageCount,
   unreadNotificationCount,
@@ -700,7 +701,11 @@ function Navigation({
             selectNavigation('home')
           }}
         >
-          <img className="truehunt-brand" src="/truehunt-logo.png" alt="TrueHunt" />
+          <img
+            className="truehunt-brand"
+            src={isDarkMode ? '/truehunt-logo-dark.png' : '/truehunt-logo.png'}
+            alt="TrueHunt"
+          />
         </a>
         
         <div className="linkedin-search-group">
@@ -1500,15 +1505,7 @@ export default function SocialApp() {
     }
   }, [refreshUnreadMessageCount])
   const recordedProfileViewRef = useRef('')
-  const [theme, setTheme] = useState(() => {
-    if (typeof window === 'undefined') return 'light'
-    try {
-      return window.localStorage.getItem('truehunt-social-theme') === 'dark' ? 'dark' : 'light'
-    } catch (error) {
-      console.warn('Could not read saved Social theme:', error)
-      return 'light'
-    }
-  })
+  const [theme, setTheme] = useState('light')
   const [profileDetails, setProfileDetails] = useState(() => {
     if (profileStorageKey) {
       try {
@@ -1573,11 +1570,6 @@ export default function SocialApp() {
 
   const handleThemeChange = useCallback((nextTheme) => {
     setTheme(nextTheme)
-    try {
-      window.localStorage.setItem('truehunt-social-theme', nextTheme)
-    } catch (error) {
-      console.warn('Could not save Social theme:', error)
-    }
   }, [])
 
   function persistOwnPost(post) {
@@ -1969,18 +1961,6 @@ export default function SocialApp() {
       } catch (err) {
         console.warn('Backend profile fetch note:', err)
       }
-      try {
-        const storedTheme = window.localStorage.getItem('truehunt-social-theme')
-        if (!storedTheme) {
-          const settings = await api.getSettings()
-          if (isCurrentAccount && (settings?.theme === 'light' || settings?.theme === 'dark')) {
-            setTheme(settings.theme)
-            window.localStorage.setItem('truehunt-social-theme', settings.theme)
-          }
-        }
-      } catch {
-        // ignore settings fetch note
-      }
     }
     loadBackendData()
     return () => {
@@ -2015,9 +1995,10 @@ export default function SocialApp() {
   }, [user?.email, profileDetails.email])
 
   return (
-    <main className={`cinemans-page is-preview${activeNavigation === 'home' ? ' is-home' : ''}${activeNavigation === 'messaging' ? ' is-messaging' : ''}${activeNavigation === 'network' ? ' is-network' : ''}${theme === 'dark' && activeNavigation !== 'profile' ? ' is-dark' : ''}`}>
+    <main className={`cinemans-page is-preview${activeNavigation === 'home' ? ' is-home' : ''}${activeNavigation === 'messaging' ? ' is-messaging' : ''}${activeNavigation === 'network' ? ' is-network' : ''}${theme === 'dark' ? ' is-dark' : ''}`}>
       <Navigation
         activeNavigation={activeNavigation}
+        isDarkMode={theme === 'dark'}
         setActiveNavigation={setActiveNavigation}
         unreadMessageCount={unreadMessageCount}
         unreadNotificationCount={isAuthenticated ? unreadNotificationCount : 0}

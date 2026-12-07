@@ -1871,6 +1871,40 @@
   background: #202329;
 }
 
+.cinemans-page.is-dark .network-page-banner-hub,
+.cinemans-page.is-dark .network-page-banner-card {
+  border-color: #393d45;
+  background: #202329;
+}
+
+.cinemans-page.is-dark .network-page-public-list h3,
+.cinemans-page.is-dark .network-page-banner-card-identity strong {
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .network-page-banner-card-identity span:not(.network-page-banner-card-logo),
+.cinemans-page.is-dark .network-page-banner-card-identity small {
+  color: #b3bac5;
+}
+
+.cinemans-page.is-dark .network-page-banner-card-logo {
+  background: #30353d;
+  color: #d3dae4;
+}
+
+.cinemans-page.is-dark .network-page-banner-card > button:not(.network-page-banner-card-open),
+.cinemans-page.is-dark .network-page-public-list-actions button {
+  border-color: #59616d;
+  background: #30353d;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .network-page-banner-card > button:not(.network-page-banner-card-open):hover,
+.cinemans-page.is-dark .network-page-public-list-actions button:hover:not(:disabled) {
+  border-color: #707987;
+  background: #3a404a;
+}
+
 .cinemans-page.is-dark .network-page-setup-heading h2,
 .cinemans-page.is-dark .network-page-preview-panel > h3,
 .cinemans-page.is-dark .network-page-preview-card h4 {
@@ -2053,6 +2087,33 @@
 .bps-settings-chevron {
   color: rgba(0,0,0,0.6);
   flex-shrink: 0;
+}
+
+.cinemans-page.is-dark .network-page .bps-settings {
+  border-color: #393d45;
+  background: #202329;
+}
+
+.cinemans-page.is-dark .network-page .bps-settings-title,
+.cinemans-page.is-dark .network-page .bps-settings-item-text strong {
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .network-page .bps-settings-item {
+  border-top-color: #393d45;
+}
+
+.cinemans-page.is-dark .network-page .bps-settings-item:hover,
+.cinemans-page.is-dark .network-page .bps-settings-item:focus-visible {
+  background: #30353d;
+}
+
+.cinemans-page.is-dark .network-page .bps-settings-item-text span {
+  color: #b3bac5 !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-settings-chevron {
+  color: #a4aab4;
 }
 
 /* ─── Manage Admins View ──────────────────────────────────────────────────── */
@@ -2521,50 +2582,22 @@
   text-decoration: none;
 }
 
-.bps-following-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
+.bps-following-view {
   display: grid;
-  place-items: center;
-  background: rgba(0,0,0,0.32);
-  padding: 24px;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
 }
 
-.bps-following-modal {
-  width: min(720px, calc(100vw - 48px));
-  max-height: calc(100vh - 48px);
+.bps-following-content {
+  width: 100%;
+  min-height: 320px;
   background: #fff;
-  border: 1px solid #d0d0d0;
-  border-radius: 10px;
-  box-shadow: 0 8px 28px rgba(0,0,0,0.18);
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-}
-
-.bps-following-header {
-  height: 64px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 20px;
-  border-bottom: 1px solid #e0e0e0;
-}
-
-.bps-following-header h2 {
-  margin: 0;
-  font-size: 1.35rem;
-  color: rgba(0,0,0,0.9);
-}
-
-.bps-following-header button {
-  border: none;
-  background: none;
-  color: rgba(0,0,0,0.6);
-  cursor: pointer;
-  display: flex;
-  padding: 6px;
 }
 
 .bps-following-search {
@@ -2703,25 +2736,6 @@
 
 .bps-following-message-success {
   color: #1d7a46;
-}
-
-.bps-following-footer {
-  height: 64px;
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  padding: 0 16px;
-  border-top: 1px solid #e0e0e0;
-}
-
-.bps-following-footer button {
-  border: none;
-  border-radius: 18px;
-  background: #0a66c2;
-  color: #fff;
-  padding: 8px 18px;
-  font-weight: 700;
-  cursor: pointer;
 }
 
 /* ─── Events Admin View ───────────────────────────────────────────────────── */
@@ -3462,6 +3476,67 @@
   border: 0;
 }
 
+.cinemans-page.is-dark .network-page .bps-analytics {
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .network-page .bps-analytics-heading,
+.cinemans-page.is-dark .network-page .bps-analytics-highlights,
+.cinemans-page.is-dark .network-page .bps-analytics-metrics {
+  border-color: #393d45;
+  background: #202329;
+}
+
+.cinemans-page.is-dark .network-page .bps-analytics-heading h2,
+.cinemans-page.is-dark .network-page .bps-analytics-highlights h3,
+.cinemans-page.is-dark .network-page .bps-analytics-metrics h3,
+.cinemans-page.is-dark .network-page .bps-analytics-stats strong {
+  color: #e5e7eb !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-analytics-heading nav {
+  border-bottom-color: #393d45;
+}
+
+.cinemans-page.is-dark .network-page .bps-analytics-heading nav button {
+  color: #b3bac5 !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-analytics-heading nav button.is-active {
+  border-bottom-color: #42bd9b;
+  color: #72d6b8 !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-analytics-highlights > p,
+.cinemans-page.is-dark .network-page .bps-analytics-stats span,
+.cinemans-page.is-dark .network-page .bps-analytics-stats small,
+.cinemans-page.is-dark .network-page .bps-analytics-chart-labels {
+  color: #a7abb4 !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-analytics-metric-select select {
+  border: 1px solid #59616d;
+  background: #30353d;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .network-page .bps-analytics-metric-select select option {
+  background: #202329;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .network-page .bps-analytics-chart svg .bps-analytics-axis-label {
+  fill: #a7abb4;
+}
+
+.cinemans-page.is-dark .network-page .bps-analytics-chart svg .bps-analytics-grid-line {
+  stroke: #393d45;
+}
+
+.cinemans-page.is-dark .network-page .bps-analytics-chart svg .bps-analytics-y-axis-line {
+  stroke: #59616d;
+}
+
 .network-page-post-engagement,
 .network-page-member-engagement-summary {
   display: flex;
@@ -3848,19 +3923,6 @@
 }
 
 @media (max-width: 600px) {
-  .bps-following-overlay {
-    padding: 8px;
-  }
-
-  .bps-following-modal {
-    width: calc(100vw - 16px);
-    max-height: calc(100vh - 16px);
-  }
-
-  .bps-following-header {
-    padding: 0 14px;
-  }
-
   .bps-following-profile-list {
     max-height: 55vh;
     padding-right: 12px;
@@ -3982,4 +4044,332 @@
   border-color: #b42318;
   background: #b42318;
   color: #fff;
+}
+
+.cinemans-page.is-dark .network-page .bps-manage-admins,
+.cinemans-page.is-dark .network-page .bps-blocked-empty,
+.cinemans-page.is-dark .network-page .bps-blocked-list,
+.cinemans-page.is-dark .network-page .bps-following-content,
+.cinemans-page.is-dark .network-page .bps-deactivate-content {
+  border-color: #393d45;
+  background: #202329;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .network-page .bps-manage-admins-header,
+.cinemans-page.is-dark .network-page .bps-following-tabs {
+  border-color: #393d45;
+}
+
+.cinemans-page.is-dark .network-page .bps-manage-admins-header h2,
+.cinemans-page.is-dark .network-page .bps-settings-subheader h2,
+.cinemans-page.is-dark .network-page .bps-admins-table th,
+.cinemans-page.is-dark .network-page .bps-admins-profile-info strong,
+.cinemans-page.is-dark .network-page .bps-blocked-empty h3,
+.cinemans-page.is-dark .network-page .bps-blocked-profile-copy strong,
+.cinemans-page.is-dark .network-page .bps-following-profile-copy strong,
+.cinemans-page.is-dark .network-page .bps-deactivate-content h3 {
+  color: #e5e7eb !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-settings-subheader,
+.cinemans-page.is-dark .network-page .bps-following-search input,
+.cinemans-page.is-dark .network-page .bps-admin-picker,
+.cinemans-page.is-dark .network-page .bps-admin-picker-actions button:first-child {
+  border-color: #444953;
+  background: #202329;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .network-page .bps-back-btn {
+  color: #b3bac5 !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-back-btn:hover,
+.cinemans-page.is-dark .network-page .bps-admins-info-close:hover {
+  background: #30353d;
+}
+
+.cinemans-page.is-dark .network-page .bps-admins-info-banner {
+  border-color: #393d45;
+  background: #282c33;
+  color: #b3bac5;
+}
+
+.cinemans-page.is-dark .network-page .bps-admins-info-banner strong,
+.cinemans-page.is-dark .network-page .bps-admin-picker h3 {
+  color: #e5e7eb !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-admins-info-close {
+  color: #a7abb4 !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-admins-info-close:hover {
+  color: #e5e7eb !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-admins-info-row,
+.cinemans-page.is-dark .network-page .bps-admin-picker li small,
+.cinemans-page.is-dark .network-page .bps-admins-profile-info span,
+.cinemans-page.is-dark .network-page .bps-blocked-loading,
+.cinemans-page.is-dark .network-page .bps-blocked-empty p,
+.cinemans-page.is-dark .network-page .bps-blocked-profile-copy small,
+.cinemans-page.is-dark .network-page .bps-following-profile-copy small,
+.cinemans-page.is-dark .network-page .bps-following-list-message,
+.cinemans-page.is-dark .network-page .bps-deactivate-content > p {
+  color: #b3bac5 !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-admins-info-banner p,
+.cinemans-page.is-dark .network-page .bps-admins-info-row p {
+  color: #b3bac5 !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-admins-error,
+.cinemans-page.is-dark .network-page .bps-blocked-error {
+  color: #ffaaa3 !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-admins-table th,
+.cinemans-page.is-dark .network-page .bps-admins-table td {
+  border-color: #393d45;
+}
+
+.cinemans-page.is-dark .network-page .bps-role-badge {
+  background: #30353d;
+  color: #d3dae4 !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-admin-picker li label:hover,
+.cinemans-page.is-dark .network-page .bps-admins-actions button:hover {
+  background: #30353d;
+}
+
+.cinemans-page.is-dark .network-page .bps-admin-picker-actions button:first-child {
+  border-color: #59616d;
+}
+
+.cinemans-page.is-dark .network-page .bps-admin-picker-actions button:last-child,
+.cinemans-page.is-dark .network-page .bps-add-admin-btn {
+  color: #fff !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-blocked-list li + li,
+.cinemans-page.is-dark .network-page .bps-following-profile-list li {
+  border-color: #393d45;
+}
+
+.cinemans-page.is-dark .network-page .bps-blocked-list button {
+  border-color: #4a8fcb;
+  background: #202329;
+  color: #83c2ff !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-blocked-avatar-placeholder,
+.cinemans-page.is-dark .network-page .bps-following-avatar {
+  background: #30353d;
+  color: #b9d8fa !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-following-search input {
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .network-page .bps-following-search input::placeholder {
+  color: #a7abb4;
+  opacity: 1;
+}
+
+.cinemans-page.is-dark .network-page .bps-following-tabs button {
+  color: #b3bac5 !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-following-tabs button.is-active {
+  border-bottom-color: #70b7ff;
+  color: #70b7ff !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-following-profile-list .bps-following-remove {
+  border-color: #77434a;
+  background: #33272b;
+  color: #ffaaa3 !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-following-profile-list .bps-following-remove:hover {
+  background: #512b30;
+}
+
+.cinemans-page.is-dark .network-page .bps-following-message-error,
+.cinemans-page.is-dark .network-page .bps-deactivate-content > .bps-deactivate-error {
+  color: #ffaaa3 !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-following-message-success {
+  color: #86d6a5 !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-deactivate-actions button:first-child {
+  border-color: #59616d;
+  background: #30353d;
+  color: #e5e7eb !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-deactivate-actions button:last-child {
+  border-color: #b42318;
+  background: #b42318;
+  color: #fff !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-events-admin,
+.cinemans-page.is-dark .network-page .bps-event-card,
+.cinemans-page.is-dark .network-page .bps-event-create-dialog {
+  border-color: #393d45;
+  background: #202329;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .network-page .bps-events-header h2,
+.cinemans-page.is-dark .network-page .bps-events-empty h3,
+.cinemans-page.is-dark .network-page .bps-event-card-content h3,
+.cinemans-page.is-dark .network-page .bps-event-create-header h2,
+.cinemans-page.is-dark .network-page .bps-event-review h3 {
+  color: #e5e7eb !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-events-header > div > span,
+.cinemans-page.is-dark .network-page .bps-events-empty p,
+.cinemans-page.is-dark .network-page .bps-event-card-content time,
+.cinemans-page.is-dark .network-page .bps-event-card-content p,
+.cinemans-page.is-dark .network-page .bps-event-review p,
+.cinemans-page.is-dark .network-page .bps-event-speakers > p {
+  color: #a7abb4 !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-events-search {
+  border-color: #393d45;
+  background: #282c33;
+  color: #a7abb4;
+}
+
+.cinemans-page.is-dark .network-page .bps-events-search:focus-within {
+  border-color: #70b7ff;
+  background: #282c33;
+}
+
+.cinemans-page.is-dark .network-page .bps-events-search input {
+  background: transparent;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .network-page .bps-events-search input::placeholder,
+.cinemans-page.is-dark .network-page .bps-event-speakers > input::placeholder,
+.cinemans-page.is-dark .network-page .bps-event-field input::placeholder,
+.cinemans-page.is-dark .network-page .bps-event-field textarea::placeholder {
+  color: #a7abb4;
+  opacity: 1;
+}
+
+.cinemans-page.is-dark .network-page .bps-events-search svg {
+  color: #a7abb4;
+}
+
+.cinemans-page.is-dark .network-page .bps-events-sort select {
+  border-color: #59616d;
+  background: #30353d;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .network-page .bps-events-sort select option,
+.cinemans-page.is-dark .network-page .bps-event-field select option {
+  background: #202329;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .network-page .bps-events-sort svg {
+  color: #b3bac5;
+}
+
+.cinemans-page.is-dark .network-page .bps-event-card-content > span {
+  color: #70b7ff !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-event-card-content button {
+  border-color: #4a8fcb;
+  background: #282c33;
+  color: #83c2ff !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-event-card-content button:hover {
+  background: #30353d;
+}
+
+.cinemans-page.is-dark .network-page .bps-event-card-content .bps-event-delete-button {
+  border-color: #77434a;
+  background: #33272b;
+  color: #ffaaa3 !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-event-card-content .bps-event-delete-button:hover {
+  background: #512b30;
+}
+
+.cinemans-page.is-dark .network-page .bps-event-create-overlay {
+  background: rgba(0, 0, 0, 0.68);
+}
+
+.cinemans-page.is-dark .network-page .bps-event-create-header,
+.cinemans-page.is-dark .network-page .bps-event-create-actions {
+  border-color: #393d45;
+  background: #202329;
+}
+
+.cinemans-page.is-dark .network-page .bps-event-create-header button {
+  color: #b3bac5;
+}
+
+.cinemans-page.is-dark .network-page .bps-event-create-header button:hover {
+  background: #30353d;
+}
+
+.cinemans-page.is-dark .network-page .bps-event-cover-upload {
+  border-color: #59616d;
+  background: #282c33;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .network-page .bps-event-cover-upload small {
+  color: #b3bac5;
+}
+
+.cinemans-page.is-dark .network-page .bps-event-type legend,
+.cinemans-page.is-dark .network-page .bps-event-type label,
+.cinemans-page.is-dark .network-page .bps-event-end-toggle,
+.cinemans-page.is-dark .network-page .bps-event-field,
+.cinemans-page.is-dark .network-page .bps-event-speakers li label {
+  color: #d3dae4;
+}
+
+.cinemans-page.is-dark .network-page .bps-event-field input,
+.cinemans-page.is-dark .network-page .bps-event-field select,
+.cinemans-page.is-dark .network-page .bps-event-field textarea,
+.cinemans-page.is-dark .network-page .bps-event-speakers > input {
+  border-color: #484d57;
+  background: #191c21;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .network-page .bps-event-create-actions button {
+  border-color: #4a8fcb;
+  background: #282c33;
+  color: #83c2ff !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-event-create-actions button:last-child {
+  background: #0a66c2;
+  color: #fff !important;
+}
+
+.cinemans-page.is-dark .network-page .bps-event-error {
+  color: #ffaaa3 !important;
 }

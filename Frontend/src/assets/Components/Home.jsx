@@ -364,7 +364,6 @@ function Home({
   const [applicationStep, setApplicationStep] = useState(1)
   const [applicationData, setApplicationData] = useState({})
   const [isSubmittingApplication, setIsSubmittingApplication] = useState(false)
-  const [pendingApplicationPostIds, setPendingApplicationPostIds] = useState([])
   const [applicationError, setApplicationError] = useState('')
   const [isWritingArticle, setIsWritingArticle] = useState(false)
   const [isOpportunityWizardOpen, setIsOpportunityWizardOpen] = useState(false)
@@ -1344,10 +1343,7 @@ function Home({
   }
 
   function openOpportunityApplication(post) {
-    if (post.applied) {
-      void handleCancelApplication(post)
-      return
-    }
+    if (post.applied) return
 
     setApplicationError('')
     setApplicationStep(1)
@@ -1505,26 +1501,6 @@ function Home({
             : 'Could not send your interest message. Please try again.',
         },
       }))
-    }
-  }
-
-  async function handleCancelApplication(post) {
-    if (!window.confirm('Do you want to cancel your application?')) return
-
-    const postId = String(post.id)
-    setPendingApplicationPostIds((current) => [...current, postId])
-    try {
-      const updated = await api.cancelOpportunityApplication(postId)
-      setPosts((current) => current.map((item) => (
-        String(item.id) === postId ? { ...item, ...updated } : item
-      )))
-    } catch (error) {
-      console.error('Failed to cancel opportunity application:', error)
-      window.alert(error instanceof Error
-        ? error.message
-        : 'Could not cancel your application. Please try again.')
-    } finally {
-      setPendingApplicationPostIds((current) => current.filter((id) => id !== postId))
     }
   }
 
@@ -2050,6 +2026,12 @@ function Home({
       opportunityActionsRef.current?.apply(post)
     }
 
+    function handleViewOpportunityApplications(event) {
+      const post = event.detail?.post
+      if (!post?.id) return
+      void openOpportunityApplications(post)
+    }
+
     function handleShareOpportunity(event) {
       const post = event.detail?.post
       if (!post?.id) return
@@ -2060,11 +2042,13 @@ function Home({
     window.addEventListener('truehunt-opportunity-published', handleOpportunityPublished)
     window.addEventListener('truehunt-opportunity-deleted', handleOpportunityDeleted)
     window.addEventListener('truehunt-apply-opportunity', handleApplyToOpportunity)
+    window.addEventListener('truehunt-view-opportunity-applications', handleViewOpportunityApplications)
     window.addEventListener('truehunt-share-opportunity', handleShareOpportunity)
     return () => {
       window.removeEventListener('truehunt-opportunity-published', handleOpportunityPublished)
       window.removeEventListener('truehunt-opportunity-deleted', handleOpportunityDeleted)
       window.removeEventListener('truehunt-apply-opportunity', handleApplyToOpportunity)
+      window.removeEventListener('truehunt-view-opportunity-applications', handleViewOpportunityApplications)
       window.removeEventListener('truehunt-share-opportunity', handleShareOpportunity)
     }
   }, [])
@@ -3210,14 +3194,14 @@ function Home({
                       <button
                         type="button"
                         onClick={() => openOpportunityApplication(post)}
-                        disabled={pendingApplicationPostIds.includes(String(post.id))}
+                        disabled={post.applied}
                         style={{
                           background: post.applied ? '#e6f4ea' : '#1a73e8',
                           color: post.applied ? '#137333' : '#fff',
                           border: 'none',
                           padding: '6px 16px',
                           borderRadius: '20px',
-                          cursor: pendingApplicationPostIds.includes(String(post.id)) ? 'wait' : 'pointer',
+                          cursor: post.applied ? 'not-allowed' : 'pointer',
                           fontWeight: '600',
                           fontSize: '13px'
                         }}
@@ -3597,7 +3581,7 @@ function Home({
                       className="home-opportunity-apply"
                       type="button"
                       onClick={() => openOpportunityApplication(selectedOpportunityPost)}
-                      disabled={pendingApplicationPostIds.includes(String(selectedOpportunityPost.id))}
+                      disabled={selectedOpportunityPost.applied}
                     >
                       {selectedOpportunityPost.applied ? '✓ Applied' : '⚡ Apply Now'}
                     </button>
@@ -3663,6 +3647,7 @@ function Home({
           )}
           <section className="home-card home-sidebar-stats home-discovery-card" aria-labelledby="home-discovery-heading">
             <h2 className="home-discovery-heading" id="home-discovery-heading">Explore</h2>
+            <div className="home-discovery-list">
             <Link
               className="home-explore-promo home-explore-promo-film"
               to={filmMakerVisited ? '/protect-producer' : '/entertainments'}
@@ -3740,6 +3725,7 @@ function Home({
                 </span>
               </Link>
             )}
+            </div>
           </section>
         </aside>
       </div>

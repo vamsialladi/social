@@ -3147,6 +3147,7 @@ textarea.endorsement-form-control {
   gap: 8px;
 }
 
+.profile-post-view-button,
 .profile-post-edit-button,
 .profile-post-edit-actions button,
 .profile-post-delete-button {
@@ -4528,7 +4529,7 @@ textarea.endorsement-form-control {
 
 @media (min-width: 801px) and (max-width: 1100px) {
   .linkedin-navbar .linkedin-nav-item {
-    min-width: 46px;
+    min-width: 42px;
   }
 }
 
@@ -5946,6 +5947,66 @@ textarea.endorsement-form-control {
 
 .cinemans-page.is-dark .profile-page-content .artist-identity-content h2 {
   color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .profile-page-content .profile-user-id {
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .profile-page-content .profile-user-id button {
+  background: #282c33;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .profile-page-content .profile-post-card {
+  border-color: #393d45;
+  background: #202329;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+
+.cinemans-page.is-dark .profile-page-content .profile-post-card-header,
+.cinemans-page.is-dark .profile-page-content .profile-post-card-header time,
+.cinemans-page.is-dark .profile-page-content .profile-post-card p,
+.cinemans-page.is-dark .profile-page-content .profile-post-reactions,
+.cinemans-page.is-dark .profile-page-content .profile-post-edit-form label,
+.cinemans-page.is-dark .profile-page-content .profile-post-edit-form small {
+  color: #b3bac5;
+}
+
+.cinemans-page.is-dark .profile-page-content .profile-post-card h4 {
+  color: #f0f2f5;
+}
+
+.cinemans-page.is-dark .profile-page-content .profile-post-reactions {
+  border-top-color: #393d45;
+}
+
+.cinemans-page.is-dark .profile-page-content .profile-post-view-button,
+.cinemans-page.is-dark .profile-page-content .profile-post-edit-button,
+.cinemans-page.is-dark .profile-page-content .profile-post-edit-actions button,
+.cinemans-page.is-dark .profile-page-content .profile-post-delete-button {
+  border-color: #444953;
+  background: #282c33;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .profile-page-content .profile-post-delete-button {
+  border-color: #6b3b40;
+  color: #fda29b;
+}
+
+.cinemans-page.is-dark .profile-page-content .profile-post-edit-form input,
+.cinemans-page.is-dark .profile-page-content .profile-post-edit-form textarea {
+  border-color: #444953;
+  background: #282c33;
+  color: #e5e7eb;
+  color-scheme: dark;
+}
+
+.cinemans-page.is-dark .profile-page-content .profile-post-edit-actions button[type="submit"] {
+  border-color: #0a66c2;
+  background: #0a66c2;
+  color: #fff;
 }
 
 .cinemans-page.is-dark .profile-page-content {

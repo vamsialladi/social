@@ -249,10 +249,11 @@ export const api = {
     },
 
     apply: async (jobId, application) => {
-      return await fetchWithFallback(`/jobs/${jobId}/applications`, {
+      const res = await fetchWithFallback(`/jobs/${jobId}/applications`, {
         method: 'POST',
         body: JSON.stringify(application)
       });
+      return res.data;
     }
   },
 

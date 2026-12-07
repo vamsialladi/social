@@ -5,6 +5,7 @@
   --home-blue: #0a66c2;
   --home-black:black;
   width: min(100%, 1180px);
+  box-sizing: border-box;
   margin: 0 auto;
   color: var(--home-ink);
   font-family: Arial, Helvetica, sans-serif;
@@ -18,12 +19,8 @@
 .cinemans-page.is-home {
   height: 100dvh;
   min-height: 0;
-  overflow: hidden;
+  overflow: clip;
   padding-bottom: 0;
-}
-
-.cinemans-page.is-home .linkedin-navbar {
-  transform: translateY(-50px);
 }
 
 .home-page.is-opportunities {
@@ -52,6 +49,20 @@
 
 .home-sidebar {
   gap: 16px;
+}
+
+.home-sidebar,
+.home-promotion-column {
+  max-height: calc(100dvh - 72px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.home-sidebar::-webkit-scrollbar,
+.home-promotion-column::-webkit-scrollbar {
+  display: none;
 }
 
 .home-feed-column {
@@ -343,6 +354,10 @@
 }
 
 .home-casting-applications-dialog {
+  --home-ink: #191919;
+  --home-muted: #6b6b6b;
+  --home-line: #dedbd6;
+  --home-blue: #0a66c2;
   display: flex;
   width: min(100%, 820px);
   max-height: min(88vh, 820px);
@@ -2960,8 +2975,9 @@
   text-align: left;
 }
 
-.home-explore-promo + .home-explore-promo {
-  margin-top: 9px;
+.home-discovery-list {
+  display: grid;
+  gap: 9px;
 }
 
 .home-explore-promo:hover {
@@ -3321,13 +3337,45 @@
   border: 0;
 }
 
-@media (max-width: 980px) {
+@media (max-width: 1024px) {
+  .cinemans-page.is-home {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+    padding-bottom: 64px;
+  }
+
+  .home-sidebar,
+  .home-promotion-column {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .home-feed-column {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    padding-right: 0;
+  }
+
   .home-layout {
-    grid-template-columns: minmax(250px, 230px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr) minmax(0, 1fr);
+    gap: 12px;
   }
 
   .home-layout.is-opportunities {
-    grid-template-columns: minmax(220px, 260px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr) minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+
+@media (max-width: 900px) {
+  .home-layout {
+    grid-template-columns: minmax(0, 230px) minmax(0, 1fr);
+  }
+
+  .home-layout.is-opportunities {
+    grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
   }
 
   .home-promotion-column {
@@ -3336,18 +3384,19 @@
 }
 
 @media (max-width: 780px) {
-  .cinemans-page.is-home {
-    height: auto;
-    min-height: 100dvh;
-    overflow: visible;
-    padding-bottom: 64px;
+  .home-discovery-list {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    margin: 0 -10px;
+    padding: 0 10px 8px;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
   }
 
-  .home-feed-column {
-    height: auto;
-    min-height: 0;
-    overflow: visible;
-    padding-right: 0;
+  .home-discovery-list > .home-explore-promo {
+    flex: 0 0 min(78vw, 230px);
+    scroll-snap-align: start;
   }
 
   .home-explore-promo-tickets-desktop {
@@ -3432,7 +3481,7 @@
   }
 
   .home-page {
-    width: min(100%, 100%);
+    width: 100%;
     padding: 0 12px;
   }
 
@@ -3554,4 +3603,168 @@
   border-color: #285df5;
   background: #285df5;
   color: #fff;
+}
+
+.cinemans-page.is-dark .home-page .home-my-posts-card {
+  --home-ink: #e5e7eb;
+  --home-muted: #a4aab4;
+  --home-line: #393d45;
+  --home-blue: #8ab4f8;
+  border-color: #393d45;
+  background: #202329;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .home-page .home-my-posts-header h2 {
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .home-page .home-my-posts-header button {
+  color: #8ab4f8;
+}
+
+.cinemans-page.is-dark .home-page .home-my-posts-list button {
+  border-color: #393d45;
+  background: #262a31;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .home-page .home-my-posts-list button:hover {
+  border-color: #52657e;
+  background: #2d333d;
+}
+
+.cinemans-page.is-dark .home-page .home-my-post-copy {
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .home-page .home-my-post-metrics,
+.cinemans-page.is-dark .home-page .home-my-posts-empty {
+  color: #a4aab4;
+}
+
+.cinemans-page.is-dark .home-casting-applications-dialog {
+  --home-ink: #e5e7eb;
+  --home-muted: #a4aab4;
+  --home-line: #393d45;
+  --home-blue: #8ab4f8;
+  border-color: #393d45;
+  background: #202329;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .home-casting-applications-dialog .home-connections-dialog-header h2 {
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .home-casting-applications-dialog .home-connections-close {
+  background: #30353d;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .home-application-dialog {
+  --home-ink: #e5e7eb;
+  --home-muted: #a4aab4;
+  --home-line: #393d45;
+  --home-blue: #8ab4f8;
+  border: 1px solid #393d45;
+  background: #202329;
+  color: #e5e7eb;
+  color-scheme: dark;
+}
+
+.cinemans-page.is-dark .home-application-dialog .home-connections-dialog-header {
+  border-bottom-color: #393d45;
+}
+
+.cinemans-page.is-dark .home-application-dialog .home-connections-dialog-header h2,
+.cinemans-page.is-dark .home-application-dialog .home-application-step-title {
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .home-application-dialog .home-connections-dialog-header p,
+.cinemans-page.is-dark .home-application-dialog .home-application-note {
+  color: #a4aab4;
+}
+
+.cinemans-page.is-dark .home-application-dialog .home-connections-close {
+  background: #30353d;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .home-application-dialog .home-application-grid {
+  border-bottom-color: #393d45;
+}
+
+.cinemans-page.is-dark .home-application-dialog .home-application-field {
+  color: #d3dae4;
+}
+
+.cinemans-page.is-dark .home-application-dialog .home-application-field input,
+.cinemans-page.is-dark .home-application-dialog .home-application-field select,
+.cinemans-page.is-dark .home-application-dialog .home-application-field textarea {
+  border-color: #454c58;
+  background: #191d23;
+  color: #e5e7eb;
+  color-scheme: dark;
+}
+
+.cinemans-page.is-dark .home-application-dialog .home-application-field :is(input, textarea)::placeholder {
+  color: #929ba8;
+}
+
+.cinemans-page.is-dark .home-application-dialog .home-application-actions {
+  border-top-color: #393d45;
+  background: #202329;
+}
+
+.cinemans-page.is-dark .home-application-dialog .home-application-previous {
+  border-color: #454c58;
+  background: #30353d;
+  color: #a4aab4;
+}
+
+.cinemans-page.is-dark .home-application-dialog .home-application-submit {
+  border-color: #8ab4f8;
+  background: #3d70ad;
+  color: #fff;
+}
+
+.cinemans-page.is-dark .home-casting-application-card {
+  border-color: #393d45;
+  background: #262a31;
+}
+
+.cinemans-page.is-dark .home-casting-applicant-profile > img,
+.cinemans-page.is-dark .home-casting-applicant-profile > span:first-child {
+  background: #303844;
+  color: #b7d2ff;
+}
+
+.cinemans-page.is-dark .home-casting-shortlist-field select {
+  border-color: #4a505a;
+  background: #202329;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .home-casting-shortlist-field select.is-shortlisted {
+  border-color: #376a46;
+  background: #20372a;
+  color: #9ae6ad;
+}
+
+.cinemans-page.is-dark .home-casting-shortlist-field select.is-not-shortlisted {
+  border-color: #754147;
+  background: #3a272b;
+  color: #ffaaa3;
+}
+
+.cinemans-page.is-dark .home-casting-shortlist-field option[value="shortlisted"] {
+  background: #20372a;
+  color: #9ae6ad;
+}
+
+.cinemans-page.is-dark .home-casting-shortlist-field option[value="not-shortlisted"] {
+  background: #3a272b;
+  color: #ffaaa3;
 }

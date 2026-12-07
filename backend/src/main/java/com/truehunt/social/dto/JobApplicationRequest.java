@@ -9,6 +9,7 @@ public class JobApplicationRequest {
     @NotBlank(message = "Applicant name is required")
     private String applicantName;
 
+    @NotBlank(message = "Applicant email is required")
     private String applicantEmail;
     @JsonAlias({"phone"})
     private String applicantPhone;

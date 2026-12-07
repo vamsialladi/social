@@ -2212,6 +2212,15 @@
   --network-line: #393d45;
 }
 
+.cinemans-page.is-dark .network-page .network-manage-item.is-selected {
+  background: #49302a;
+}
+
+.cinemans-page.is-dark .network-page .network-manage-item:hover,
+.cinemans-page.is-dark .network-page .network-manage-item:focus-visible {
+  background: #30353d;
+}
+
 .cinemans-page.is-dark .network-page :is(
   h1,
   h2,
@@ -2301,6 +2310,32 @@
 .cinemans-page.is-dark .network-page .network-group-view-profile-button {
   border-color: #444953;
   background: #282c33;
+}
+
+.cinemans-page.is-dark .network-page .network-group-post-form-actions > .network-group-post-cancel {
+  border-color: #754147;
+  background: #33272b;
+  color: #ffaaa3 !important;
+}
+
+.cinemans-page.is-dark .network-page .media-safety {
+  border-color: #365b45;
+  background: #202f27;
+  color: #b6e4c4;
+}
+
+.cinemans-page.is-dark .network-page .media-safety p {
+  color: #b6e4c4 !important;
+}
+
+.cinemans-page.is-dark .network-page .media-safety.is-rejected {
+  border-color: #68413c;
+  background: #382b2a;
+  color: #ffaaa3;
+}
+
+.cinemans-page.is-dark .network-page .media-safety.is-rejected p {
+  color: #ffaaa3 !important;
 }
 
 .cinemans-page.is-dark .network-page .network-group-delete-button {

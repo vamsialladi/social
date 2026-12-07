@@ -715,13 +715,8 @@ function Settings({
     }
   }
 
-  async function handleThemeChange(mode) {
+  function handleThemeChange(mode) {
     onThemeChange(mode)
-    try {
-      await api.updateTheme(mode)
-    } catch (err) {
-      console.warn('Theme update API note:', err)
-    }
   }
 
   async function handleDeleteAccount() {

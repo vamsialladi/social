@@ -1394,7 +1394,7 @@ function BlockedMembersView({ page, onBack }) {
 }
 
 // ─── Page Followers View ───────────────────────────────────────────────────
-function FollowingView({ page, onClose, onPageUpdate }) {
+function FollowingView({ page, onBack, onPageUpdate }) {
   const [search, setSearch] = useState('')
   const [profileState, setProfileState] = useState({ key: '', profiles: [], error: '' })
   const [removingProfileId, setRemovingProfileId] = useState('')
@@ -1478,16 +1478,14 @@ function FollowingView({ page, onClose, onPageUpdate }) {
   ))
 
   return (
-    <div className="bps-following-overlay" role="presentation" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onClose()
-    }}>
-      <section className="bps-following-modal" role="dialog" aria-modal="true" aria-labelledby="bps-following-title">
-        <header className="bps-following-header">
-          <h2 id="bps-following-title">Manage following</h2>
-          <button type="button" onClick={onClose} aria-label="Close">
-            <X size={20} />
-          </button>
-        </header>
+    <div className="bps-following-view">
+      <div className="bps-settings-subheader">
+        <button type="button" className="bps-back-btn" onClick={onBack} aria-label="Back to settings">
+          <ArrowLeft size={18} aria-hidden="true" />
+        </button>
+        <h2 id="bps-following-title">Manage following</h2>
+      </div>
+      <section className="bps-following-content" aria-labelledby="bps-following-title">
         <div className="bps-following-search">
           <input
             type="search"
@@ -1541,9 +1539,6 @@ function FollowingView({ page, onClose, onPageUpdate }) {
           {removeError && <p className="bps-following-message-error" role="alert">{removeError}</p>}
           {removeNotice && <p className="bps-following-message-success" role="status">{removeNotice}</p>}
         </div>
-        <footer className="bps-following-footer">
-          <button type="button" onClick={onClose}>Done</button>
-        </footer>
       </section>
     </div>
   )
@@ -2844,7 +2839,7 @@ function OrganizationPageDashboard({ page, onEditPage, onDeactivatePage, onBack,
           ) : settingsPage === 'following' ? (
             <FollowingView
               page={page}
-              onClose={() => setSettingsPage('settings')}
+              onBack={() => setSettingsPage('settings')}
               onPageUpdate={onPageUpdate}
             />
           ) : settingsPage === 'deactivate' ? (
