@@ -5,10 +5,13 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 import java.time.LocalDateTime;
+import java.util.Locale;
 
 @Entity
 @Table(
@@ -44,6 +47,17 @@ public class UserAccountEntity {
 
     @Column(name = "country_code", length = 10)
     private String countryCode;
+
+    @Column(name = "national_number", length = 20)
+    private String nationalNumber;
+
+    @PrePersist
+    @PreUpdate
+    void normalizeFieldsBeforeSave() {
+        if (email != null) {
+            email = email.trim().toLowerCase(Locale.ROOT);
+        }
+    }
     private String role;
     private String craft;
     @Column(nullable = false, columnDefinition = "boolean default true")
@@ -127,6 +141,14 @@ public class UserAccountEntity {
 
     public void setCountryCode(String countryCode) {
         this.countryCode = countryCode;
+    }
+
+    public String getNationalNumber() {
+        return nationalNumber;
+    }
+
+    public void setNationalNumber(String nationalNumber) {
+        this.nationalNumber = nationalNumber;
     }
 
     public String getRole() {

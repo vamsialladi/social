@@ -143,6 +143,22 @@
   background: #751A1A;
 }
 
+.admin-login-form > .admin-auto-fill-button {
+  min-height: 40px;
+  margin-top: 2px;
+  border: 1px solid #ded9ef;
+  background: #f8f6ff;
+  color: #514777;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.admin-login-form > .admin-auto-fill-button:hover {
+  border-color: #c9c1e6;
+  background: #f1edff;
+  color: #392d68;
+}
+
 .admin-login-form > button:disabled {
   cursor: wait;
   opacity: 0.7;

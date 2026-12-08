@@ -376,7 +376,7 @@ function NetworkPage({ onMessage, onProfileSelect, currentUserIdentifiers = [], 
   const creatorConnectionKeys = new Set(connectionSectionProfiles.flatMap(getProfileIdentityKeys))
   const creatorFollowerKeys = new Set(followerProfiles.flatMap(getProfileIdentityKeys))
   const addGroupMemberProfiles = selectedConnectionGroup
-    ? getUniqueProfiles([...connectionSectionProfiles, ...followerProfiles]).filter((profile) => {
+    ? getUniqueProfiles(followerProfiles).filter((profile) => {
       const identityKeys = getProfileIdentityKeys(profile)
       return !identityKeys.some((key) => (
         selectedGroupProfileKeys.has(key) || currentUserIdentityKeys.has(key)
@@ -722,6 +722,7 @@ function NetworkPage({ onMessage, onProfileSelect, currentUserIdentifiers = [], 
     setSelectedGroupMemberIds([])
     setGroupMembersError('')
     setAddingGroupMembersId(String(group.id))
+    void loadNetworkData()
   }
 
   async function handleAddGroupMembers() {
@@ -2442,7 +2443,7 @@ function NetworkPage({ onMessage, onProfileSelect, currentUserIdentifiers = [], 
                     {activeSection === 'connections'
                       ? 'People you’ve connected with.'
                       : activeSection === 'following'
-                        ? 'Profiles you follow.'
+                        ? 'People you follow and users who follow you.'
                         : 'Connection requests you’ve sent. When accepted, they will show in your connections.'}
                   </p>
                 </div>
@@ -2807,7 +2808,7 @@ function NetworkPage({ onMessage, onProfileSelect, currentUserIdentifiers = [], 
             <header>
               <div>
                 <h2 id="network-group-add-members-title">Add followers to {addingGroupMembers.name}</h2>
-                <p>Select your connections or followers to follow this group.</p>
+                <p>Select users who follow you to add to this group.</p>
               </div>
               <button
                 type="button"
@@ -2866,7 +2867,7 @@ function NetworkPage({ onMessage, onProfileSelect, currentUserIdentifiers = [], 
               </ul>
             ) : (
               <p className="network-group-followers-empty">
-                No new connections or followers are available to add.
+                No new followers are available to add. Only users who follow you can be added to this group.
               </p>
             )}
             <footer className="network-group-add-members-actions">

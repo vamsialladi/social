@@ -692,6 +692,69 @@ class BackendFrontendContractIntegrationTest {
                 .andExpect(jsonPath("$.data.isFollowing").value(true));
     }
 
+    @Test
+    void encodedEmailApplicantProfileFetchResolvesWithout404() throws Exception {
+        String ownerEmail = "mod.owner." + System.nanoTime() + "@truehunt.in";
+        String regRes = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "fullName": "Casting Owner",
+                                  "email": "%s",
+                                  "phoneNumber": "%s",
+                                  "password": "Password@123",
+                                  "role": "STUDIO"
+                                }
+                                """.formatted(ownerEmail, uniqueIndianPhoneNumber())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String ownerToken = objectMapper.readTree(regRes).path("data").path("token").asText();
+
+        String oppRes = mockMvc.perform(post("/api/posts")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "Modelling Requirement",
+                                  "content": "Runway model needed",
+                                  "type": "opportunity",
+                                  "audience": "public"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String postId = objectMapper.readTree(oppRes).path("data").path("id").asText();
+
+        String applicantEmail = "aaaa." + System.nanoTime() + "@gmail.com";
+        mockMvc.perform(post("/api/posts/" + postId + "/apply")
+                        .header("X-User-Email", applicantEmail)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "applicantName": "Aaaa Model",
+                                  "experience": "2 Years",
+                                  "note": "{\\"fullName\\":\\"Aaaa Model\\",\\"currentLocation\\":\\"Mumbai\\",\\"actingSkills\\":\\"Ramp Walk\\",\\"experienceLevel\\":\\"2 Years\\"}"
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/posts/" + postId + "/applications")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].applicantId").value(applicantEmail))
+                .andExpect(jsonPath("$.data[0].applicantName").value("Aaaa Model"));
+
+        String encodedUri = "/api/profiles/" + java.net.URLEncoder.encode(applicantEmail, java.nio.charset.StandardCharsets.UTF_8);
+        mockMvc.perform(get(java.net.URI.create(encodedUri))
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.userId").value(applicantEmail))
+                .andExpect(jsonPath("$.data.name").value("Aaaa Model"))
+                .andExpect(jsonPath("$.data.location").value("Mumbai"))
+                .andExpect(jsonPath("$.data.experience").value("2 Years"))
+                .andExpect(jsonPath("$.data.email").doesNotExist());
+    }
+
     private String uniqueIndianPhoneNumber() {
         return "9" + String.format("%09d", Math.floorMod(System.nanoTime(), 1_000_000_000L));
     }

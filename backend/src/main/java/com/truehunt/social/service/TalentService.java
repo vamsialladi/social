@@ -307,6 +307,7 @@ public class TalentService {
     private void applyCallerConnectionState(TalentDto dto, String callerIdentifier) {
         ConnectionService connService = connectionServiceProvider != null ? connectionServiceProvider.getIfAvailable() : null;
         if (connService == null || callerIdentifier == null || callerIdentifier.isBlank()) {
+            filterPostsForCaller(dto, null);
             return;
         }
         Set<String> callerIds = connService.resolveAllUserIdentifiers(callerIdentifier);
@@ -358,6 +359,68 @@ public class TalentService {
                 }
             }
         }
+        filterPostsForCaller(dto, callerIdentifier);
+    }
+
+    private void filterPostsForCaller(TalentDto dto, String callerIdentifier) {
+        if (dto == null || dto.getPosts() == null || dto.getPosts().isEmpty()) {
+            return;
+        }
+        boolean isOwner = isCallerOwnerOfTalent(dto, callerIdentifier);
+        if (isOwner) {
+            return;
+        }
+        boolean isConnected = Boolean.TRUE.equals(dto.getIsConnected());
+        List<Map<String, Object>> filtered = dto.getPosts().stream()
+                .filter(postDto -> {
+                    Object rawAudience = postDto.get("audience");
+                    String audience = rawAudience != null
+                            ? String.valueOf(rawAudience).trim().toLowerCase(Locale.ROOT)
+                            : "public";
+                    if ("private".equals(audience)) {
+                        return false;
+                    }
+                    if ("connections".equals(audience)) {
+                        return isConnected;
+                    }
+                    return true;
+                })
+                .collect(Collectors.toList());
+        dto.setPosts(filtered);
+    }
+
+    private boolean isCallerOwnerOfTalent(TalentDto dto, String callerIdentifier) {
+        if (callerIdentifier == null || callerIdentifier.isBlank()) {
+            return false;
+        }
+        Set<String> targetKeys = new HashSet<>();
+        if (dto.getUserId() != null && !dto.getUserId().isBlank()) {
+            targetKeys.add(dto.getUserId().trim().toLowerCase(Locale.ROOT));
+        }
+        if (dto.getEmail() != null && !dto.getEmail().isBlank()) {
+            targetKeys.add(dto.getEmail().trim().toLowerCase(Locale.ROOT));
+        }
+        if (targetKeys.isEmpty()) {
+            return false;
+        }
+        String cleanCaller = callerIdentifier.trim().toLowerCase(Locale.ROOT);
+        if (targetKeys.contains(cleanCaller)) {
+            return true;
+        }
+        if (profileRepository != null) {
+            Optional<ProfileEntity> callerProfile = profileRepository.findByEmail(cleanCaller)
+                    .or(() -> profileRepository.findByUserId(cleanCaller));
+            if (callerProfile.isPresent()) {
+                ProfileEntity p = callerProfile.get();
+                if (p.getUserId() != null && targetKeys.contains(p.getUserId().trim().toLowerCase(Locale.ROOT))) {
+                    return true;
+                }
+                if (p.getEmail() != null && targetKeys.contains(p.getEmail().trim().toLowerCase(Locale.ROOT))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private String normalizeName(String name) {

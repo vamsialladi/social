@@ -139,78 +139,161 @@ public class ConnectionService {
         if (identifier == null || identifier.isBlank()) {
             return ids;
         }
-        String clean = identifier.trim();
-        ids.add(clean);
-        ids.add(clean.toLowerCase(Locale.ROOT));
-        ids.add(clean.toUpperCase(Locale.ROOT));
+        String rawClean = identifier.trim();
+        ids.add(rawClean);
+        ids.add(rawClean.toLowerCase(Locale.ROOT));
+        ids.add(rawClean.toUpperCase(Locale.ROOT));
+        String decodedClean = rawClean;
+        if (rawClean.contains("%")) {
+            try {
+                String decoded = java.net.URLDecoder.decode(rawClean, java.nio.charset.StandardCharsets.UTF_8).trim();
+                if (!decoded.isEmpty() && !decoded.equals(rawClean)) {
+                    decodedClean = decoded;
+                    ids.add(decodedClean);
+                    ids.add(decodedClean.toLowerCase(Locale.ROOT));
+                    ids.add(decodedClean.toUpperCase(Locale.ROOT));
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        final String clean = decodedClean;
         try {
+            String lowerClean = clean.toLowerCase(Locale.ROOT);
+            String upperClean = clean.toUpperCase(Locale.ROOT);
             Optional<UserAccountEntity> account = userAccountRepository.findByEmail(clean)
-                    .or(() -> userAccountRepository.findByPublicUserId(clean));
+                    .or(() -> userAccountRepository.findByEmail(lowerClean))
+                    .or(() -> userAccountRepository.findByPublicUserId(clean))
+                    .or(() -> userAccountRepository.findByPublicUserId(upperClean))
+                    .or(() -> userAccountRepository.findByPublicUserId(lowerClean));
             if (account.isEmpty()) {
                 try {
                     account = userAccountRepository.findById(Long.parseLong(clean));
                 } catch (NumberFormatException ignored) {}
             }
-            account.ifPresent(acc -> {
-                if (acc.getPublicUserId() != null) {
-                    ids.add(acc.getPublicUserId());
-                    ids.add(acc.getPublicUserId().toLowerCase(Locale.ROOT));
-                }
-                if (acc.getEmail() != null) {
-                    ids.add(acc.getEmail());
-                    ids.add(acc.getEmail().toLowerCase(Locale.ROOT));
-                }
-                if (acc.getId() != null) {
-                    ids.add(String.valueOf(acc.getId()));
-                }
-            });
+            account.ifPresent(acc -> addAccountIdentifiers(ids, acc));
 
-            Optional<ProfileEntity> profile = profileRepository.findByEmail(clean)
-                    .or(() -> profileRepository.findByUserId(clean));
-            if (profile.isEmpty()) {
+            List<ProfileEntity> matchedProfiles = new ArrayList<>();
+            List<ProfileEntity> byEmail = profileRepository.findAllByEmail(clean);
+            if (byEmail != null) matchedProfiles.addAll(byEmail);
+            List<ProfileEntity> byUserId = profileRepository.findAllByUserId(clean);
+            if (byUserId != null) matchedProfiles.addAll(byUserId);
+            if (matchedProfiles.isEmpty()) {
+                profileRepository.findByEmail(clean).ifPresent(matchedProfiles::add);
+                profileRepository.findByEmail(lowerClean).ifPresent(matchedProfiles::add);
+                profileRepository.findByUserId(clean).ifPresent(matchedProfiles::add);
+                profileRepository.findByUserId(upperClean).ifPresent(matchedProfiles::add);
+            }
+            if (matchedProfiles.isEmpty() && account.isEmpty()) {
                 try {
-                    profile = profileRepository.findById(Long.parseLong(clean));
+                    profileRepository.findById(Long.parseLong(clean)).ifPresent(matchedProfiles::add);
                 } catch (NumberFormatException ignored) {}
             }
-            if (profile.isEmpty() && account.isPresent()) {
+            if (matchedProfiles.isEmpty() && account.isPresent()) {
                 UserAccountEntity acc = account.get();
-                profile = profileRepository.findByEmail(acc.getEmail())
-                        .or(() -> profileRepository.findByUserId(acc.getPublicUserId()));
+                if (acc.getEmail() != null) {
+                    List<ProfileEntity> accProfiles = profileRepository.findAllByEmail(acc.getEmail());
+                    if (accProfiles != null) matchedProfiles.addAll(accProfiles);
+                    if (matchedProfiles.isEmpty()) {
+                        profileRepository.findByEmail(acc.getEmail()).ifPresent(matchedProfiles::add);
+                    }
+                }
+                if (acc.getPublicUserId() != null) {
+                    List<ProfileEntity> accProfiles = profileRepository.findAllByUserId(acc.getPublicUserId());
+                    if (accProfiles != null) matchedProfiles.addAll(accProfiles);
+                    if (matchedProfiles.isEmpty()) {
+                        profileRepository.findByUserId(acc.getPublicUserId()).ifPresent(matchedProfiles::add);
+                    }
+                }
             }
-            profile.ifPresent(p -> {
-                if (p.getUserId() != null) {
-                    ids.add(p.getUserId());
-                    ids.add(p.getUserId().toLowerCase(Locale.ROOT));
+            for (ProfileEntity p : matchedProfiles) {
+                if (p == null) continue;
+                addProfileIdentifiers(ids, p);
+                if (account.isEmpty()) {
+                    account = userAccountRepository.findByEmail(p.getEmail())
+                            .or(() -> userAccountRepository.findByPublicUserId(p.getUserId()));
+                    account.ifPresent(acc -> addAccountIdentifiers(ids, acc));
                 }
-                if (p.getEmail() != null) {
-                    ids.add(p.getEmail());
-                    ids.add(p.getEmail().toLowerCase(Locale.ROOT));
+            }
+            if (account.isPresent()) {
+                UserAccountEntity acc = account.get();
+                if (acc.getEmail() != null) {
+                    List<ProfileEntity> extra = profileRepository.findAllByEmail(acc.getEmail());
+                    if (extra != null) extra.forEach(p -> addProfileIdentifiers(ids, p));
                 }
-                if (p.getId() != null) {
-                    ids.add(String.valueOf(p.getId()));
+                if (acc.getPublicUserId() != null) {
+                    List<ProfileEntity> extra = profileRepository.findAllByUserId(acc.getPublicUserId());
+                    if (extra != null) extra.forEach(p -> addProfileIdentifiers(ids, p));
                 }
-            });
-            if (account.isEmpty() && profile.isPresent()) {
-                ProfileEntity p = profile.get();
-                account = userAccountRepository.findByEmail(p.getEmail())
-                        .or(() -> userAccountRepository.findByPublicUserId(p.getUserId()));
-                account.ifPresent(acc -> {
-                    if (acc.getPublicUserId() != null) {
-                        ids.add(acc.getPublicUserId());
-                        ids.add(acc.getPublicUserId().toLowerCase(Locale.ROOT));
-                    }
-                    if (acc.getEmail() != null) {
-                        ids.add(acc.getEmail());
-                        ids.add(acc.getEmail().toLowerCase(Locale.ROOT));
-                    }
-                    if (acc.getId() != null) {
-                        ids.add(String.valueOf(acc.getId()));
-                    }
-                });
             }
         } catch (Exception ignored) {
         }
         return ids;
+    }
+
+    private void addAccountIdentifiers(Set<String> ids, UserAccountEntity acc) {
+        if (acc == null) return;
+        if (acc.getPublicUserId() != null && !acc.getPublicUserId().isBlank()) {
+            ids.add(acc.getPublicUserId().trim());
+            ids.add(acc.getPublicUserId().trim().toLowerCase(Locale.ROOT));
+        }
+        if (acc.getEmail() != null && !acc.getEmail().isBlank()) {
+            ids.add(acc.getEmail().trim());
+            ids.add(acc.getEmail().trim().toLowerCase(Locale.ROOT));
+        }
+        if (acc.getId() != null) {
+            ids.add(String.valueOf(acc.getId()));
+        }
+    }
+
+    private void addProfileIdentifiers(Set<String> ids, ProfileEntity p) {
+        if (p == null) return;
+        boolean hasUserId = p.getUserId() != null && !p.getUserId().isBlank();
+        boolean hasEmail = p.getEmail() != null && !p.getEmail().isBlank();
+        if (hasUserId) {
+            ids.add(p.getUserId().trim());
+            ids.add(p.getUserId().trim().toLowerCase(Locale.ROOT));
+        }
+        if (hasEmail) {
+            ids.add(p.getEmail().trim());
+            ids.add(p.getEmail().trim().toLowerCase(Locale.ROOT));
+        }
+        if (!hasUserId && !hasEmail && p.getId() != null) {
+            ids.add(String.valueOf(p.getId()));
+        }
+    }
+
+    private Set<String> resolveAllUserIdentifiersCached(String identifier, Map<String, Set<String>> cache) {
+        if (identifier == null || identifier.isBlank()) {
+            return Set.of();
+        }
+        String cacheKey = identifier.trim().toLowerCase(Locale.ROOT);
+        return cache.computeIfAbsent(cacheKey, ignored -> resolveAllUserIdentifiers(identifier));
+    }
+
+    private boolean isOwnerFollowingTarget(
+            Set<String> ownerIds,
+            Set<String> targetIds,
+            List<UserProfileRelationshipEntity> allRels) {
+        if (ownerIds == null || targetIds == null || allRels == null) {
+            return false;
+        }
+        Set<String> lowerOwner = ownerIds.stream()
+                .filter(Objects::nonNull)
+                .map(s -> s.trim().toLowerCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+        Set<String> lowerTarget = targetIds.stream()
+                .filter(Objects::nonNull)
+                .map(s -> s.trim().toLowerCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+        for (UserProfileRelationshipEntity rel : allRels) {
+            if (rel == null || !rel.isFollowing()) continue;
+            String owner = rel.getOwnerUserId() != null ? rel.getOwnerUserId().trim().toLowerCase(Locale.ROOT) : "";
+            String target = rel.getTargetProfileId() != null ? rel.getTargetProfileId().trim().toLowerCase(Locale.ROOT) : "";
+            if (lowerOwner.contains(owner) && lowerTarget.contains(target)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private UserProfileRelationshipEntity findRelationshipBetween(Set<String> user1Ids, Set<String> user2Ids, List<UserProfileRelationshipEntity> allRels) {
@@ -304,7 +387,7 @@ public class ConnectionService {
             Set<String> targetIds = resolveAllUserIdentifiers(profileId);
             UserProfileRelationshipEntity relationship = findRelationshipBetween(ownerIds, targetIds, allRels);
             boolean isConnected = relationship != null && (relationship.isConnected() || "ACCEPTED".equalsIgnoreCase(relationship.getStatus()));
-            boolean isFollowing = relationship != null && relationship.isFollowing();
+            boolean isFollowing = isOwnerFollowingTarget(ownerIds, targetIds, allRels);
             boolean isPending = relationship != null && !isConnected && "PENDING".equalsIgnoreCase(relationship.getStatus());
             String sender = relationship != null && relationship.getSenderUserId() != null
                     ? relationship.getSenderUserId().toLowerCase(Locale.ROOT)
@@ -348,7 +431,7 @@ public class ConnectionService {
                             Set<String> targetIds = resolveAllUserIdentifiers(finalCandidateId);
                             UserProfileRelationshipEntity rel = findRelationshipBetween(ownerIds, targetIds, allRels);
                             boolean isConn = rel != null && (rel.isConnected() || "ACCEPTED".equalsIgnoreCase(rel.getStatus()));
-                            boolean isFollow = rel != null && rel.isFollowing();
+                            boolean isFollow = isOwnerFollowingTarget(ownerIds, targetIds, allRels);
                             Map<String, Object> dto = getProfileDto(finalCandidateId, isConn, isFollow);
                             boolean isPend = rel != null && !isConn && "PENDING".equalsIgnoreCase(rel.getStatus());
                             String sender = rel != null && rel.getSenderUserId() != null
@@ -389,7 +472,7 @@ public class ConnectionService {
                         Set<String> targetIds = resolveAllUserIdentifiers(finalCandidateId);
                         UserProfileRelationshipEntity rel = findRelationshipBetween(ownerIds, targetIds, allRels);
                         boolean isConn = rel != null && (rel.isConnected() || "ACCEPTED".equalsIgnoreCase(rel.getStatus()));
-                        boolean isFollow = rel != null && rel.isFollowing();
+                        boolean isFollow = isOwnerFollowingTarget(ownerIds, targetIds, allRels);
                         Map<String, Object> dto = getProfileDto(finalCandidateId, isConn, isFollow);
                         boolean isPend = rel != null && !isConn && "PENDING".equalsIgnoreCase(rel.getStatus());
                         String sender = rel != null && rel.getSenderUserId() != null
@@ -430,7 +513,7 @@ public class ConnectionService {
                         Set<String> targetIds = resolveAllUserIdentifiers(finalCandidateId);
                         UserProfileRelationshipEntity rel = findRelationshipBetween(ownerIds, targetIds, allRels);
                         boolean isConn = rel != null && (rel.isConnected() || "ACCEPTED".equalsIgnoreCase(rel.getStatus()));
-                        boolean isFollow = rel != null && rel.isFollowing();
+                        boolean isFollow = isOwnerFollowingTarget(ownerIds, targetIds, allRels);
                         Map<String, Object> dto = getProfileDto(finalCandidateId, isConn, isFollow);
                         boolean isPend = rel != null && !isConn && "PENDING".equalsIgnoreCase(rel.getStatus());
                         String sender = rel != null && rel.getSenderUserId() != null
@@ -532,13 +615,16 @@ public class ConnectionService {
 
             if (lowerOwnerIds.contains(owner.toLowerCase(Locale.ROOT))) {
                 if (!lowerOwnerIds.contains(target.toLowerCase(Locale.ROOT)) && !isInvalidTarget(target)) {
-                    Map<String, Object> dto = getProfileDto(target, true, rel.isFollowing());
+                    boolean viewerFollowingTarget = rel.isFollowing()
+                            || isOwnerFollowingTarget(ownerIds, resolveAllUserIdentifiers(target), allRels);
+                    Map<String, Object> dto = getProfileDto(target, true, viewerFollowingTarget);
                     String canonicalKey = resolveCanonicalUserKey(target, dto);
                     connectedMap.putIfAbsent(canonicalKey, dto);
                 }
             } else if (lowerOwnerIds.contains(target.toLowerCase(Locale.ROOT))) {
                 if (!lowerOwnerIds.contains(owner.toLowerCase(Locale.ROOT)) && !isInvalidTarget(owner)) {
-                    Map<String, Object> dto = getProfileDto(owner, true, rel.isFollowing());
+                    boolean viewerFollowingOwner = isOwnerFollowingTarget(ownerIds, resolveAllUserIdentifiers(owner), allRels);
+                    Map<String, Object> dto = getProfileDto(owner, true, viewerFollowingOwner);
                     String canonicalKey = resolveCanonicalUserKey(owner, dto);
                     connectedMap.putIfAbsent(canonicalKey, dto);
                 }
@@ -558,18 +644,28 @@ public class ConnectionService {
                 .map(id -> id.toLowerCase(Locale.ROOT))
                 .collect(Collectors.toSet());
         Map<String, Map<String, Object>> followers = new LinkedHashMap<>();
+        Map<String, Set<String>> resolvedIdsCache = new HashMap<>();
 
         for (UserProfileRelationshipEntity relationship : relationshipRepository.findAll()) {
             if (relationship == null || !relationship.isFollowing()) continue;
             String owner = relationship.getOwnerUserId() == null
                     ? ""
                     : relationship.getOwnerUserId().trim();
-            String target = relationship.getTargetProfileId() == null
+            String rawTarget = relationship.getTargetProfileId() == null
                     ? ""
-                    : relationship.getTargetProfileId().trim().toLowerCase(Locale.ROOT);
-            if (owner.isBlank()
-                    || lowerProfileIds.contains(owner.toLowerCase(Locale.ROOT))
-                    || !lowerProfileIds.contains(target)) {
+                    : relationship.getTargetProfileId().trim();
+            String target = rawTarget.toLowerCase(Locale.ROOT);
+            if (owner.isBlank() || rawTarget.isBlank() || lowerProfileIds.contains(owner.toLowerCase(Locale.ROOT))) {
+                continue;
+            }
+            boolean targetMatches = lowerProfileIds.contains(target)
+                    || resolveAllUserIdentifiersCached(rawTarget, resolvedIdsCache).stream()
+                            .anyMatch(id -> lowerProfileIds.contains(id.toLowerCase(Locale.ROOT)));
+            if (!targetMatches) {
+                continue;
+            }
+            Set<String> ownerResolvedIds = resolveAllUserIdentifiersCached(owner, resolvedIdsCache);
+            if (ownerResolvedIds.stream().anyMatch(id -> lowerProfileIds.contains(id.toLowerCase(Locale.ROOT)))) {
                 continue;
             }
 
@@ -602,8 +698,9 @@ public class ConnectionService {
                 .map(id -> id.toLowerCase(Locale.ROOT))
                 .collect(Collectors.toSet());
         Map<String, Map<String, Object>> connectedProfiles = new LinkedHashMap<>();
+        List<UserProfileRelationshipEntity> allRels = relationshipRepository.findAll();
 
-        for (UserProfileRelationshipEntity relationship : relationshipRepository.findAll()) {
+        for (UserProfileRelationshipEntity relationship : allRels) {
             if (relationship == null
                     || (!relationship.isConnected() && !"ACCEPTED".equalsIgnoreCase(relationship.getStatus()))) {
                 continue;
@@ -629,7 +726,8 @@ public class ConnectionService {
                 continue;
             }
 
-            Map<String, Object> profile = getProfileDto(otherProfileId, true, false);
+            boolean isFollowing = isOwnerFollowingTarget(ownerIds, resolveAllUserIdentifiers(otherProfileId), allRels);
+            Map<String, Object> profile = getProfileDto(otherProfileId, true, isFollowing);
             connectedProfiles.putIfAbsent(resolveCanonicalUserKey(otherProfileId, profile), profile);
         }
         return connectedProfiles;
@@ -984,16 +1082,39 @@ public class ConnectionService {
         String targetProfileId = requireProfileId(profileId);
         Set<String> ownerIds = getOwnerUserIdentifiers(userEmail);
         Set<String> lowerOwnerIds = ownerIds.stream().map(s -> s.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+        Set<String> targetIds = resolveAllUserIdentifiers(targetProfileId);
+        Set<String> lowerTargetIds = targetIds.stream().map(s -> s.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
 
-        if (lowerOwnerIds.contains(targetProfileId.toLowerCase(Locale.ROOT))) {
+        if (lowerOwnerIds.contains(targetProfileId.toLowerCase(Locale.ROOT))
+                || lowerTargetIds.stream().anyMatch(lowerOwnerIds::contains)) {
             throw new BadRequestException("You cannot follow your own profile");
         }
 
         String primaryOwnerId = getPrimaryOwnerUserId(userEmail);
-        UserProfileRelationshipEntity relationship = getOrCreateRelationship(primaryOwnerId, targetProfileId);
-        boolean newStatus = !relationship.isFollowing();
-        relationship.setFollowing(newStatus);
-        relationshipRepository.save(relationship);
+        List<UserProfileRelationshipEntity> matchingDirectional = new ArrayList<>();
+        for (UserProfileRelationshipEntity rel : relationshipRepository.findAll()) {
+            if (rel == null) continue;
+            String owner = rel.getOwnerUserId() != null ? rel.getOwnerUserId().trim().toLowerCase(Locale.ROOT) : "";
+            String target = rel.getTargetProfileId() != null ? rel.getTargetProfileId().trim().toLowerCase(Locale.ROOT) : "";
+            if (lowerOwnerIds.contains(owner) && lowerTargetIds.contains(target)) {
+                matchingDirectional.add(rel);
+            }
+        }
+
+        boolean newStatus;
+        if (!matchingDirectional.isEmpty()) {
+            boolean currentlyFollowing = matchingDirectional.stream().anyMatch(UserProfileRelationshipEntity::isFollowing);
+            newStatus = !currentlyFollowing;
+            for (UserProfileRelationshipEntity rel : matchingDirectional) {
+                rel.setFollowing(newStatus);
+                relationshipRepository.save(rel);
+            }
+        } else {
+            UserProfileRelationshipEntity relationship = getOrCreateRelationship(primaryOwnerId, targetProfileId);
+            newStatus = !relationship.isFollowing();
+            relationship.setFollowing(newStatus);
+            relationshipRepository.save(relationship);
+        }
 
         Map<String, Object> res = new HashMap<>();
         res.put("id", targetProfileId);
@@ -1281,7 +1402,9 @@ public class ConnectionService {
 
         String cleanId = identifier.trim();
         Optional<UserAccountEntity> account = userAccountRepository.findByPublicUserId(cleanId)
-                .or(() -> userAccountRepository.findByEmail(cleanId));
+                .or(() -> userAccountRepository.findByPublicUserId(cleanId.toUpperCase(Locale.ROOT)))
+                .or(() -> userAccountRepository.findByEmail(cleanId))
+                .or(() -> userAccountRepository.findByEmail(cleanId.toLowerCase(Locale.ROOT)));
         if (account.isPresent()) {
             return account;
         }
@@ -1378,36 +1501,69 @@ public class ConnectionService {
 
         Map<String, Map<String, Object>> followersById = new LinkedHashMap<>();
         List<UserProfileRelationshipEntity> allRels = relationshipRepository.findAll();
+        Map<String, Set<String>> resolvedIdsCache = new HashMap<>();
 
         Set<String> myConnectedLower = new HashSet<>();
         Set<String> myFollowingLower = new HashSet<>();
         for (UserProfileRelationshipEntity rel : allRels) {
-            if (rel.getOwnerUserId() != null && lowerOwnerIds.contains(rel.getOwnerUserId().trim().toLowerCase(Locale.ROOT))
-                    && rel.getTargetProfileId() != null) {
-                String t = rel.getTargetProfileId().trim().toLowerCase(Locale.ROOT);
-                if (rel.isConnected()) myConnectedLower.add(t);
-                if (rel.isFollowing()) myFollowingLower.add(t);
+            if (rel == null) continue;
+            String relOwner = rel.getOwnerUserId() != null ? rel.getOwnerUserId().trim() : "";
+            String relTarget = rel.getTargetProfileId() != null ? rel.getTargetProfileId().trim() : "";
+            String relOwnerLower = relOwner.toLowerCase(Locale.ROOT);
+            String relTargetLower = relTarget.toLowerCase(Locale.ROOT);
+
+            boolean ownerIsViewer = !relOwner.isEmpty() && lowerOwnerIds.contains(relOwnerLower);
+            boolean targetIsViewer = !relTarget.isEmpty() && lowerOwnerIds.contains(relTargetLower);
+            boolean isConnectedRel = rel.isConnected() || "ACCEPTED".equalsIgnoreCase(rel.getStatus());
+
+            if (isConnectedRel && (ownerIsViewer || targetIsViewer)) {
+                String peer = ownerIsViewer ? relTarget : relOwner;
+                if (!peer.isEmpty() && !lowerOwnerIds.contains(peer.toLowerCase(Locale.ROOT))) {
+                    myConnectedLower.add(peer.toLowerCase(Locale.ROOT));
+                    for (String peerAlias : resolveAllUserIdentifiersCached(peer, resolvedIdsCache)) {
+                        myConnectedLower.add(peerAlias.trim().toLowerCase(Locale.ROOT));
+                    }
+                }
+            }
+            if (rel.isFollowing() && ownerIsViewer && !relTarget.isEmpty()) {
+                myFollowingLower.add(relTargetLower);
+                for (String targetAlias : resolveAllUserIdentifiersCached(relTarget, resolvedIdsCache)) {
+                    myFollowingLower.add(targetAlias.trim().toLowerCase(Locale.ROOT));
+                }
             }
         }
 
         for (UserProfileRelationshipEntity rel : allRels) {
-            if (!rel.isFollowing()) continue;
-            String target = rel.getTargetProfileId() != null ? rel.getTargetProfileId().trim().toLowerCase(Locale.ROOT) : "";
+            if (rel == null || !rel.isFollowing()) continue;
+            String rawTarget = rel.getTargetProfileId() != null ? rel.getTargetProfileId().trim() : "";
+            String target = rawTarget.toLowerCase(Locale.ROOT);
             String follower = rel.getOwnerUserId() != null ? rel.getOwnerUserId().trim() : "";
-            if (follower.isEmpty() || lowerOwnerIds.contains(follower.toLowerCase(Locale.ROOT))) continue;
-            if (!lowerOwnerIds.contains(target)) continue;
-
-            String followerLower = follower.toLowerCase(Locale.ROOT);
-            if (!followersById.containsKey(followerLower)) {
-                Map<String, Object> dto = getProfileDto(
-                        follower,
-                        myConnectedLower.contains(followerLower),
-                        myFollowingLower.contains(followerLower)
-                );
-                dto.put("isFollower", true);
-                String key = String.valueOf(dto.getOrDefault("id", follower)).trim().toLowerCase(Locale.ROOT);
-                followersById.putIfAbsent(key, dto);
+            if (follower.isEmpty() || rawTarget.isEmpty() || lowerOwnerIds.contains(follower.toLowerCase(Locale.ROOT))) {
+                continue;
             }
+            boolean targetMatchesOwner = lowerOwnerIds.contains(target)
+                    || resolveAllUserIdentifiersCached(rawTarget, resolvedIdsCache).stream()
+                            .anyMatch(id -> lowerOwnerIds.contains(id.toLowerCase(Locale.ROOT)));
+            if (!targetMatchesOwner) continue;
+
+            Set<String> followerResolvedIds = resolveAllUserIdentifiersCached(follower, resolvedIdsCache);
+            if (followerResolvedIds.stream().anyMatch(id -> lowerOwnerIds.contains(id.toLowerCase(Locale.ROOT)))) {
+                continue;
+            }
+
+            boolean isConnectedWithFollower = followerResolvedIds.stream()
+                    .anyMatch(id -> myConnectedLower.contains(id.toLowerCase(Locale.ROOT)));
+            boolean isFollowingFollower = followerResolvedIds.stream()
+                    .anyMatch(id -> myFollowingLower.contains(id.toLowerCase(Locale.ROOT)));
+
+            Map<String, Object> dto = getProfileDto(
+                    follower,
+                    isConnectedWithFollower,
+                    isFollowingFollower
+            );
+            dto.put("isFollower", true);
+            String key = resolveCanonicalUserKey(follower, dto);
+            followersById.putIfAbsent(key, dto);
         }
         return new ArrayList<>(followersById.values());
     }

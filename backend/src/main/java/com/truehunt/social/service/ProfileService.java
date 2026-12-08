@@ -1,11 +1,14 @@
 package com.truehunt.social.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.truehunt.social.dto.*;
 import com.truehunt.social.exception.ApiException;
 import com.truehunt.social.exception.BadRequestException;
 import com.truehunt.social.exception.ConflictException;
 import com.truehunt.social.exception.ResourceNotFoundException;
 import com.truehunt.social.exception.UnauthorizedException;
+import com.truehunt.social.model.OpportunityApplicationEntity;
 import com.truehunt.social.model.ProfileEntity;
 import com.truehunt.social.model.PostEntity;
 import com.truehunt.social.model.ProfileViewEntity;
@@ -13,14 +16,17 @@ import com.truehunt.social.model.UserAccountEntity;
 import com.truehunt.social.model.UserProfileRelationshipEntity;
 import com.truehunt.social.model.NotificationEntity;
 import com.truehunt.social.repository.NotificationRepository;
+import com.truehunt.social.repository.OpportunityApplicationRepository;
 import com.truehunt.social.repository.PostRepository;
 import com.truehunt.social.repository.ProfileRepository;
 import com.truehunt.social.repository.ProfileViewRepository;
 import com.truehunt.social.repository.UserAccountRepository;
 import com.truehunt.social.repository.UserProfileRelationshipRepository;
+import com.truehunt.social.validation.EmailPolicy;
 import com.truehunt.social.validation.PhoneNumberPolicy;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -34,6 +40,8 @@ import java.util.stream.Collectors;
 @Service
 public class ProfileService {
 
+    private static final ObjectMapper PROFILE_MAPPER = new ObjectMapper();
+
     private final ProfileRepository profileRepository;
     private final UserAccountRepository userAccountRepository;
     private final PostRepository postRepository;
@@ -42,6 +50,8 @@ public class ProfileService {
     private final ObjectProvider<TalentService> talentServiceProvider;
     private final SettingsService settingsService;
     private final NotificationRepository notificationRepository;
+    @Autowired(required = false)
+    private OpportunityApplicationRepository opportunityApplicationRepository;
 
     public ProfileService(
             ProfileRepository profileRepository,
@@ -260,53 +270,42 @@ public class ProfileService {
     }
 
     public ProfileDto getProfileById(String id, String userEmail) {
-        if ("me".equalsIgnoreCase(id)) {
+        final String lookupId = normalizeLookupId(id);
+        if ("me".equalsIgnoreCase(lookupId)) {
             return getMyProfile(userEmail);
         }
-        if (isAdminAccount(findAccountByEmail(id).or(() -> findAccountByPublicUserId(id)))) {
-            throw new ResourceNotFoundException("Profile", "id", id);
+        if (isAdminAccount(findAccountByEmail(lookupId).or(() -> findAccountByPublicUserId(lookupId)))) {
+            throw new ResourceNotFoundException("Profile", "id", lookupId);
         }
 
-        Optional<UserAccountEntity> account = findAccountByPublicUserId(id)
-                .or(() -> findAccountByEmail(id));
-        Optional<ProfileEntity> opt = profileRepository.findByUserId(id)
+        Optional<UserAccountEntity> account = findAccountByPublicUserId(lookupId)
+                .or(() -> findAccountByEmail(lookupId));
+        Optional<ProfileEntity> opt = profileRepository.findByUserId(lookupId)
                 .or(() -> account.flatMap(user -> profileRepository.findByUserId(user.getPublicUserId())))
                 .or(() -> account.flatMap(user -> profileRepository.findByEmail(user.getEmail())))
-                .or(() -> profileRepository.findByEmail(id));
+                .or(() -> profileRepository.findByEmail(lookupId));
 
         ProfileDto dto;
         if (opt.isPresent()) {
             dto = mapEntityToDto(opt.get());
         } else if (account.isPresent()) {
-            UserAccountEntity user = account.get();
-            ProfileEntity profile = new ProfileEntity();
-            profile.setUserId(user.getPublicUserId());
-            profile.setName(user.getName());
-            profile.setEmail(user.getEmail());
-            profile.setRole(user.getRole());
-            profile.setPrimaryCraft(user.getPrimaryCraft());
-            profile.setSubCraft(user.getSubCraft());
-            profile.setExperience(user.getExperience());
-            profile.setCompany(user.getCompanyName());
-            profile.setAddress(user.getHeadquarters());
-            dto = mapEntityToDto(profile);
+            dto = mapAccountToProfileDto(account.get());
         } else {
+            TalentDto talent = null;
             TalentService talentService = talentServiceProvider != null ? talentServiceProvider.getIfAvailable() : null;
             if (talentService != null) {
                 try {
-                    TalentDto talent = talentService.getById(id);
-                    if (talent != null) {
-                        dto = mapTalentDtoToProfileDto(talent);
-                    } else {
-                        throw new ResourceNotFoundException("Profile", "id", id);
-                    }
-                } catch (ResourceNotFoundException e) {
-                    throw e;
+                    talent = talentService.getById(lookupId);
                 } catch (Exception ignored) {
-                    throw new ResourceNotFoundException("Profile", "id", id);
                 }
+            }
+            if (talent != null) {
+                dto = mapTalentDtoToProfileDto(talent);
             } else {
-                throw new ResourceNotFoundException("Profile", "id", id);
+                dto = resolveFallbackProfileDto(lookupId);
+                if (dto == null) {
+                    throw new ResourceNotFoundException("Profile", "id", lookupId);
+                }
             }
         }
 
@@ -726,14 +725,58 @@ public class ProfileService {
             profile.setWebsiteUrl(req.getWebsiteUrl());
         if (req.getAvailability() != null)
             profile.setAvailability(req.getAvailability());
-        if (req.getPhone() != null)
-            profile.setPhone(req.getPhone());
-        else if (req.getPhoneNumber() != null)
-            profile.setPhone(req.getPhoneNumber());
-        if (req.getProfessionalPhone() != null)
-            profile.setProfessionalPhone(req.getProfessionalPhone());
-        if (req.getEmail() != null)
-            profile.setEmail(req.getEmail());
+        String requestedPhone = req.getPhone() != null ? req.getPhone() : req.getPhoneNumber();
+        if (requestedPhone != null) {
+            String phoneCountry = req.getCountry() != null ? req.getCountry() : currentAccount.getCountry();
+            String phoneCountryCode = req.getCountryCode() != null ? req.getCountryCode() : currentAccount.getCountryCode();
+            String normalizedPhone = PhoneNumberPolicy.validateAndNormalize(requestedPhone, phoneCountry, phoneCountryCode);
+            boolean phoneUsedByAnother = userAccountRepository.findAllByPhoneNumber(normalizedPhone).stream()
+                    .anyMatch(existing -> !Objects.equals(existing.getId(), currentAccount.getId()));
+            if (phoneUsedByAnother) {
+                throw new ConflictException(
+                        "DUPLICATE_PHONE_NUMBER",
+                        PhoneNumberPolicy.MSG_DUPLICATE,
+                        Map.of("phoneNumber", PhoneNumberPolicy.MSG_DUPLICATE)
+                );
+            }
+            String resolvedCountry = PhoneNumberPolicy.resolveCountry(requestedPhone, phoneCountry, phoneCountryCode);
+            String resolvedCountryCode = PhoneNumberPolicy.resolveCountryCode(requestedPhone, phoneCountry, phoneCountryCode);
+            String nationalNumber = PhoneNumberPolicy.extractNationalNumber(normalizedPhone);
+            profile.setPhone(normalizedPhone);
+            currentAccount.setPhone(normalizedPhone);
+            currentAccount.setPhoneNumber(normalizedPhone);
+            currentAccount.setCountry(resolvedCountry);
+            currentAccount.setCountryCode(resolvedCountryCode);
+            currentAccount.setNationalNumber(nationalNumber);
+        }
+        if (req.getProfessionalPhone() != null) {
+            String trimmedProfPhone = req.getProfessionalPhone().trim();
+            if (trimmedProfPhone.isEmpty()) {
+                profile.setProfessionalPhone("");
+            } else {
+                String phoneCountry = req.getCountry() != null ? req.getCountry() : currentAccount.getCountry();
+                String phoneCountryCode = req.getCountryCode() != null ? req.getCountryCode() : currentAccount.getCountryCode();
+                String profError = PhoneNumberPolicy.validate(trimmedProfPhone, phoneCountry, phoneCountryCode);
+                if (profError != null) {
+                    throw new BadRequestException("VALIDATION_ERROR", profError, Map.of("professionalPhone", profError));
+                }
+                profile.setProfessionalPhone(PhoneNumberPolicy.normalize(trimmedProfPhone, phoneCountry, phoneCountryCode));
+            }
+        }
+        if (req.getEmail() != null) {
+            String normalizedEmail = EmailPolicy.validateAndNormalize(req.getEmail());
+            boolean emailUsedByAnother = userAccountRepository.findAllByEmail(normalizedEmail).stream()
+                    .anyMatch(existing -> !Objects.equals(existing.getId(), currentAccount.getId()));
+            if (emailUsedByAnother) {
+                throw new ConflictException(
+                        "DUPLICATE_EMAIL",
+                        "This email is already registered. Please use another email address.",
+                        Map.of("email", "This email is already registered. Please use another email address.")
+                );
+            }
+            profile.setEmail(normalizedEmail);
+            currentAccount.setEmail(normalizedEmail);
+        }
         if (req.getExperience() != null)
             profile.setExperience(req.getExperience());
         else if (req.getExperienceYears() != null)
@@ -861,7 +904,28 @@ public class ProfileService {
             currentAccount.setHeadquarters(req.getHeadquarters());
         else if (profile.getAddress() != null)
             currentAccount.setHeadquarters(profile.getAddress());
-        userAccountRepository.save(currentAccount);
+        try {
+            userAccountRepository.save(currentAccount);
+            userAccountRepository.flush();
+        } catch (DataIntegrityViolationException ex) {
+            String detail = ex.getMostSpecificCause() != null ? ex.getMostSpecificCause().getMessage() : ex.getMessage();
+            String lower = detail == null ? "" : detail.toLowerCase(Locale.ROOT);
+            if (lower.contains("uk_user_accounts_email") || lower.contains("(email")) {
+                throw new ConflictException(
+                        "DUPLICATE_EMAIL",
+                        "This email is already registered. Please use another email address.",
+                        Map.of("email", "This email is already registered. Please use another email address.")
+                );
+            }
+            if (lower.contains("uk_user_accounts_phone_number") || lower.contains("phone_number")) {
+                throw new ConflictException(
+                        "DUPLICATE_PHONE_NUMBER",
+                        PhoneNumberPolicy.MSG_DUPLICATE,
+                        Map.of("phoneNumber", PhoneNumberPolicy.MSG_DUPLICATE)
+                );
+            }
+            throw ex;
+        }
 
         notifyConnectionsOfProfileUpdate(saved, userEmail);
         ProfileDto dto = mapEntityToDto(saved);
@@ -1381,6 +1445,193 @@ public class ProfileService {
             return userEmail.trim().toLowerCase(Locale.ROOT);
         }
         return null;
+    }
+
+    private String normalizeLookupId(String id) {
+        String clean = id != null ? id.trim() : "";
+        if (clean.contains("%40")) {
+            try {
+                return java.net.URLDecoder.decode(clean, java.nio.charset.StandardCharsets.UTF_8).trim();
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        return clean;
+    }
+
+    private ProfileDto mapAccountToProfileDto(UserAccountEntity user) {
+        ProfileEntity profile = new ProfileEntity();
+        profile.setUserId(user.getPublicUserId());
+        profile.setName(user.getName());
+        profile.setEmail(user.getEmail());
+        profile.setRole(user.getRole());
+        profile.setPrimaryCraft(user.getPrimaryCraft());
+        profile.setSubCraft(user.getSubCraft());
+        profile.setExperience(user.getExperience());
+        profile.setCompany(user.getCompanyName());
+        profile.setAddress(user.getHeadquarters());
+        return mapEntityToDto(profile);
+    }
+
+    private ProfileDto resolveFallbackProfileDto(String lookupId) {
+        if (lookupId == null || lookupId.isBlank()) {
+            return null;
+        }
+        if (opportunityApplicationRepository != null) {
+            Optional<OpportunityApplicationEntity> appOpt =
+                    opportunityApplicationRepository.findFirstByApplicantIdentityIgnoreCaseOrderByAppliedAtDesc(lookupId);
+            if (appOpt.isPresent()) {
+                OpportunityApplicationEntity app = appOpt.get();
+                Map<String, Object> details = parseJsonObject(app.getNote());
+                String detailEmail = firstNonEmpty(details, "emailAddress", "email");
+                if (!detailEmail.isEmpty()) {
+                    Optional<ProfileEntity> linkedProfile = profileRepository.findByEmail(detailEmail);
+                    if (linkedProfile.isPresent() && !isAdminProfile(linkedProfile.get())) {
+                        return mapEntityToDto(linkedProfile.get());
+                    }
+                    Optional<UserAccountEntity> linkedAccount = findAccountByEmail(detailEmail);
+                    if (linkedAccount.isPresent() && !isAdminAccount(linkedAccount)) {
+                        return mapAccountToProfileDto(linkedAccount.get());
+                    }
+                }
+                return mapApplicationToProfileDto(lookupId, app, details);
+            }
+        }
+        if (postRepository != null) {
+            List<PostEntity> authoredPosts = postRepository.findAllByAuthorIdOrderByCreatedAtDesc(lookupId);
+            if (!authoredPosts.isEmpty()) {
+                PostEntity latest = authoredPosts.get(0);
+                ProfileDto dto = new ProfileDto();
+                dto.setId(lookupId);
+                dto.setUserId(lookupId);
+                dto.setReferId(lookupId);
+                dto.setName(latest.getAuthorName() != null && !latest.getAuthorName().isBlank()
+                        ? latest.getAuthorName()
+                        : deriveDisplayNameFromIdentity(lookupId));
+                dto.setHeadline(latest.getAuthorHeadline() != null ? latest.getAuthorHeadline() : "Cinema Professional");
+                dto.setRole(latest.getAuthorHeadline() != null && !latest.getAuthorHeadline().isBlank()
+                        ? latest.getAuthorHeadline()
+                        : "Talent");
+                dto.setAvatar(latest.getAuthorAvatar() != null ? latest.getAuthorAvatar() : "");
+                dto.setProfileImageUrl(latest.getAuthorAvatar() != null ? latest.getAuthorAvatar() : "");
+                dto.setEmail(lookupId.contains("@") ? lookupId : null);
+                dto.setPosts(authoredPosts.stream()
+                        .filter(post -> !"casting".equalsIgnoreCase(post.getType()))
+                        .map(PostEntity::toDto)
+                        .collect(Collectors.toList()));
+                dto.setIsOwner(false);
+                return dto;
+            }
+        }
+        return null;
+    }
+
+    private ProfileDto mapApplicationToProfileDto(
+            String lookupId,
+            OpportunityApplicationEntity application,
+            Map<String, Object> details
+    ) {
+        ProfileDto dto = new ProfileDto();
+        dto.setId(lookupId);
+        dto.setUserId(lookupId);
+        dto.setReferId(lookupId);
+        String name = firstNonEmpty(
+                Map.of(
+                        "application", application.getApplicantName() != null ? application.getApplicantName() : "",
+                        "fullName", stringVal(details, "fullName"),
+                        "name", stringVal(details, "name")
+                ),
+                "application", "fullName", "name"
+        );
+        if (name.isEmpty()) {
+            name = deriveDisplayNameFromIdentity(lookupId);
+        }
+        dto.setName(name);
+        String experience = firstNonEmpty(
+                Map.of(
+                        "application", application.getExperience() != null ? application.getExperience() : "",
+                        "detail", stringVal(details, "experienceLevel")
+                ),
+                "application", "detail"
+        );
+        dto.setExperience(experience);
+        String location = stringVal(details, "currentLocation");
+        if (!location.isEmpty()) {
+            dto.setAddress(location);
+            dto.setLocation(location);
+        }
+        String photo = firstNonEmpty(details, "profilePhotoUrl", "avatar");
+        if (!photo.isEmpty()) {
+            dto.setAvatar(photo);
+            dto.setProfileImageUrl(photo);
+        }
+        String skills = stringVal(details, "actingSkills");
+        if (!skills.isEmpty()) {
+            dto.setHeadline(skills);
+            dto.setSkills(Arrays.stream(skills.split(","))
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .collect(Collectors.toList()));
+        } else {
+            dto.setHeadline("Applicant");
+        }
+        dto.setRole("Talent");
+        String gender = stringVal(details, "gender");
+        if (!gender.isEmpty()) dto.setGender(gender);
+        String height = stringVal(details, "height");
+        if (!height.isEmpty()) dto.setHeight(height);
+        String weight = stringVal(details, "weight");
+        if (!weight.isEmpty()) dto.setWeight(weight);
+        String languages = stringVal(details, "languagesKnown");
+        if (!languages.isEmpty()) {
+            dto.setLanguages(Arrays.stream(languages.split(","))
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .collect(Collectors.toList()));
+        }
+        String portfolio = stringVal(details, "portfolioUrl");
+        if (!portfolio.isEmpty()) dto.setWebsiteUrl(portfolio);
+        String previousWork = stringVal(details, "previousWork");
+        if (!previousWork.isEmpty()) {
+            dto.setBio(previousWork);
+            dto.setHighlights(previousWork);
+        }
+        if (lookupId.contains("@")) {
+            dto.setEmail(lookupId);
+        }
+        dto.setIsOwner(false);
+        return dto;
+    }
+
+    private Map<String, Object> parseJsonObject(String json) {
+        if (json == null || json.isBlank()) {
+            return Collections.emptyMap();
+        }
+        try {
+            return PROFILE_MAPPER.readValue(json, new TypeReference<Map<String, Object>>() {});
+        } catch (Exception e) {
+            return Collections.emptyMap();
+        }
+    }
+
+    private String stringVal(Map<String, Object> map, String key) {
+        if (map == null || map.get(key) == null) return "";
+        return String.valueOf(map.get(key)).trim();
+    }
+
+    private String firstNonEmpty(Map<String, Object> map, String... keys) {
+        for (String key : keys) {
+            String value = stringVal(map, key);
+            if (!value.isEmpty()) return value;
+        }
+        return "";
+    }
+
+    private String deriveDisplayNameFromIdentity(String identity) {
+        if (identity != null && identity.contains("@")) {
+            String prefix = identity.substring(0, identity.indexOf('@')).trim();
+            if (!prefix.isEmpty()) return prefix;
+        }
+        return (identity != null && !identity.isBlank()) ? identity.trim() : "TrueHunt Member";
     }
 
     private ProfileDto mapTalentDtoToProfileDto(TalentDto talent) {

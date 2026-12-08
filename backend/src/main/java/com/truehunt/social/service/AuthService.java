@@ -12,6 +12,7 @@ import com.truehunt.social.repository.ProfileRepository;
 import com.truehunt.social.repository.UserAccountRepository;
 import com.truehunt.social.security.JwtTokenProvider;
 import com.truehunt.social.security.LoginRateLimiter;
+import com.truehunt.social.validation.EmailPolicy;
 import com.truehunt.social.validation.PasswordPolicy;
 import com.truehunt.social.validation.PhoneNumberPolicy;
 import org.slf4j.Logger;
@@ -132,10 +133,7 @@ public class AuthService {
 
     @Transactional
     public AuthResponse register(RegisterRequest req) {
-        String email = normalizeEmail(req.getEmail());
-        if (email == null || email.isBlank()) {
-            throw new BadRequestException("VALIDATION_ERROR", "Email is required.", Map.of("email", "Email is required."));
-        }
+        String email = EmailPolicy.validateAndNormalize(req.getEmail());
 
         String name = req.getName();
         if (name == null || name.isBlank()) {
@@ -152,6 +150,7 @@ public class AuthService {
         String normalizedPhone = PhoneNumberPolicy.validateAndNormalize(req.getPhone(), req.getCountry(), req.getCountryCode());
         String country = PhoneNumberPolicy.resolveCountry(req.getPhone(), req.getCountry(), req.getCountryCode());
         String countryCode = PhoneNumberPolicy.resolveCountryCode(req.getPhone(), req.getCountry(), req.getCountryCode());
+        String nationalNumber = PhoneNumberPolicy.extractNationalNumber(normalizedPhone);
 
         if (userAccountRepository.existsByEmail(email) || userAccountRepository.existsByEmailIgnoreCase(email)) {
             throw duplicateEmailConflict();
@@ -181,6 +180,7 @@ public class AuthService {
         user.setPhoneNumber(normalizedPhone);
         user.setCountry(country);
         user.setCountryCode(countryCode);
+        user.setNationalNumber(nationalNumber);
         user.setRole(role);
         user.setPublicUserId(publicUserId);
         user.setPrimaryCraft(req.getPrimaryCraft());
@@ -482,7 +482,7 @@ public class AuthService {
     }
 
     private String normalizeEmail(String email) {
-        return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
+        return EmailPolicy.normalize(email);
     }
 
     private void ensurePublicUserId(UserAccountEntity user) {

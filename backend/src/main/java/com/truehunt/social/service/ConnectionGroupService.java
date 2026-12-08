@@ -659,19 +659,24 @@ public class ConnectionGroupService {
         }
 
         String ownerId = resolveOwnerId(ownerIdentifier);
+        Set<String> ownerIdentities = resolveViewerIdentities(ownerIdentifier);
         ConnectionGroupEntity group = groupRepository.findByIdAndOwnerId(groupId, ownerId)
+                .or(() -> groupRepository.findById(groupId)
+                        .filter(candidate -> candidate.getOwnerId() != null && (
+                                sameIdentity(candidate.getOwnerId(), ownerId)
+                                        || ownerIdentities.stream().anyMatch(id -> sameIdentity(candidate.getOwnerId(), id)))))
                 .orElseThrow(() -> new BadRequestException("Only the group creator can add members."));
 
         Map<String, String> eligibleMemberIds = new LinkedHashMap<>();
-        List<Map<String, Object>> eligibleProfiles = new ArrayList<>(
-                connectionService.getConnectedProfiles(ownerIdentifier));
-        eligibleProfiles.addAll(connectionService.getFollowers(ownerIdentifier));
-        for (Map<String, Object> profile : eligibleProfiles) {
-            if (profile == null) continue;
-            String canonicalId = firstValue(profile, "userId", "publicUserId", "id", "profileId");
-            if (canonicalId == null) continue;
-            for (String identity : identityValues(profile)) {
-                eligibleMemberIds.putIfAbsent(normalize(identity), canonicalId);
+        List<Map<String, Object>> followerProfiles = connectionService.getFollowers(ownerIdentifier);
+        if (followerProfiles != null) {
+            for (Map<String, Object> profile : followerProfiles) {
+                if (profile == null) continue;
+                String canonicalId = firstValue(profile, "userId", "publicUserId", "id", "profileId");
+                if (canonicalId == null) continue;
+                for (String identity : identityValues(profile)) {
+                    eligibleMemberIds.putIfAbsent(normalize(identity), canonicalId);
+                }
             }
         }
 
@@ -681,10 +686,21 @@ public class ConnectionGroupService {
             if (requestedId == null || requestedId.isBlank()) {
                 throw new BadRequestException("Every selected profile must have a valid ID.");
             }
-            String canonicalId = eligibleMemberIds.get(normalize(requestedId));
-            if (canonicalId == null) {
-                throw new BadRequestException("You can add only your connections or your followers to this group.");
+            String resolvedCanonicalId = eligibleMemberIds.get(normalize(requestedId));
+            if (resolvedCanonicalId == null) {
+                Set<String> aliases = connectionService.resolveAllUserIdentifiers(requestedId);
+                if (aliases != null) {
+                    for (String alias : aliases) {
+                        if (alias == null || alias.isBlank()) continue;
+                        resolvedCanonicalId = eligibleMemberIds.get(normalize(alias));
+                        if (resolvedCanonicalId != null) break;
+                    }
+                }
             }
+            if (resolvedCanonicalId == null) {
+                throw new BadRequestException("You can add only users who follow you to this group.");
+            }
+            final String canonicalId = resolvedCanonicalId;
             memberIds.removeIf(memberId -> normalize(memberId).equals(normalize(canonicalId)));
             if (!normalize(canonicalId).equals(normalize(ownerId))
                     && followerIds.stream().noneMatch(followerId -> normalize(followerId).equals(normalize(canonicalId)))) {
@@ -808,9 +824,18 @@ public class ConnectionGroupService {
     @Transactional(readOnly = true)
     public Map<String, Object> getGroupPosts(String userIdentifier, Long groupId) {
         String viewerId = resolveOwnerId(userIdentifier);
-        ConnectionGroupEntity group = groupRepository.findById(groupId)
-                .orElseThrow(() -> new BadRequestException("Could not find this group."));
-        if (isBlockedFromPage(group, viewerId)) {
+        Set<String> viewerIdentities = resolveViewerIdentities(userIdentifier);
+        Optional<ConnectionGroupEntity> groupOpt = groupRepository.findById(groupId);
+        if (groupOpt.isEmpty()) {
+            Map<String, Object> missingResult = new LinkedHashMap<>();
+            missingResult.put("canViewAll", false);
+            missingResult.put("posts", List.of());
+            missingResult.put("preview", null);
+            missingResult.put("deleted", true);
+            return missingResult;
+        }
+        ConnectionGroupEntity group = groupOpt.get();
+        if (isBlockedFromPage(group, viewerIdentities)) {
             Map<String, Object> blockedResult = new LinkedHashMap<>();
             blockedResult.put("canViewAll", false);
             blockedResult.put("posts", List.of());
@@ -818,8 +843,11 @@ public class ConnectionGroupService {
             return blockedResult;
         }
         boolean canViewAll = isOrganizationPage(group)
-                || group.getOwnerId().equals(viewerId)
-                || group.getFollowerUserIds().stream().anyMatch(followerId -> normalize(followerId).equals(normalize(viewerId)));
+                || sameIdentity(group.getOwnerId(), viewerId)
+                || (group.getOwnerId() != null && viewerIdentities.stream().anyMatch(id -> sameIdentity(group.getOwnerId(), id)))
+                || group.getFollowerUserIds().stream().anyMatch(followerId ->
+                        sameIdentity(followerId, viewerId)
+                                || viewerIdentities.stream().anyMatch(id -> sameIdentity(followerId, id)));
         List<ConnectionGroupPostEntity> posts = groupPostRepository.findAllByGroupIdOrderByCreatedAtDesc(groupId);
         Map<Long, List<ConnectionGroupPostActivityEntity>> activitiesByPostId = new LinkedHashMap<>();
         if (postActivityRepository != null && !posts.isEmpty()) {
@@ -1154,7 +1182,12 @@ public class ConnectionGroupService {
     @Transactional
     public void deleteGroup(String ownerIdentifier, Long groupId) {
         String ownerId = resolveOwnerId(ownerIdentifier);
+        Set<String> viewerIdentities = resolveViewerIdentities(ownerIdentifier);
         ConnectionGroupEntity group = groupRepository.findByIdAndOwnerId(groupId, ownerId)
+                .or(() -> groupRepository.findById(groupId)
+                        .filter(candidate -> candidate.getOwnerId() != null && (
+                                sameIdentity(candidate.getOwnerId(), ownerId)
+                                        || viewerIdentities.stream().anyMatch(id -> sameIdentity(candidate.getOwnerId(), id)))))
                 .orElseThrow(() -> new BadRequestException("Could not find this group."));
         if (postActivityRepository != null) postActivityRepository.deleteAllByGroupId(group.getId());
         groupPostRepository.deleteAllByGroupId(group.getId());

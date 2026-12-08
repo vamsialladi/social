@@ -260,10 +260,38 @@ function getCastingHeightInCm(height) {
   return String(Math.round(inches * 2.54))
 }
 
+function validateModellingContactEmail(value) {
+  const trimmed = String(value || '').trim()
+  if (!trimmed) return ''
+  if (
+    trimmed.length > 254
+    || /\s/.test(trimmed)
+    || trimmed.startsWith('.')
+    || trimmed.includes('..')
+    || trimmed.includes('.@')
+    || trimmed.includes('@.')
+    || !/^[A-Za-z0-9+_.-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/.test(trimmed)
+  ) {
+    return 'Enter a valid contact email address.'
+  }
+  return ''
+}
+
+function normalizeModellingContactMobile(value) {
+  return String(value || '').replace(/\D/g, '').slice(0, 10)
+}
+
+function validateModellingContactMobile(value) {
+  const trimmed = String(value || '').trim()
+  if (!trimmed) return ''
+  return /^\d{10}$/.test(trimmed) ? '' : 'Contact mobile number must be exactly 10 digits.'
+}
+
 function ModellingRequirementWizard({ onCancel, onPublished, editingPost }) {
   const [step, setStep] = useState(1)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
   const [form, setForm] = useState(() => {
     const details = editingPost?.opportunityDetails
       && typeof editingPost.opportunityDetails === 'object'
@@ -302,19 +330,63 @@ function ModellingRequirementWizard({ onCancel, onPublished, editingPost }) {
     }
     initialForm.postTitle = details.postTitle || editingPost?.title || ''
     initialForm.projectDescription = details.projectDescription || editingPost?.content || ''
+    initialForm.contactMobile = normalizeModellingContactMobile(initialForm.contactMobile)
     initialForm.confirmsGenuine = Boolean(details.confirmsGenuine)
     return initialForm
   })
 
+  function validateModellingField(fieldName, value) {
+    if (fieldName === 'companyName') {
+      return String(value || '').trim() ? '' : 'Company name is required.'
+    }
+    if (fieldName === 'contactEmail') return validateModellingContactEmail(value)
+    if (fieldName === 'contactMobile') return validateModellingContactMobile(value)
+    return ''
+  }
+
   function updateField(field, value) {
     setForm((current) => ({ ...current, [field]: value }))
     setError('')
+    setFieldErrors((current) => {
+      if (!current[field]) return current
+      const nextMessage = validateModellingField(field, value)
+      if (!nextMessage) {
+        const next = { ...current }
+        delete next[field]
+        return next
+      }
+      return { ...current, [field]: nextMessage }
+    })
+  }
+
+  function handleFieldBlur(fieldName) {
+    if (fieldName !== 'companyName' && fieldName !== 'contactEmail' && fieldName !== 'contactMobile') return
+    const nextMessage = validateModellingField(fieldName, form[fieldName])
+    setFieldErrors((current) => {
+      if (!nextMessage) {
+        if (!current[fieldName]) return current
+        const next = { ...current }
+        delete next[fieldName]
+        return next
+      }
+      return { ...current, [fieldName]: nextMessage }
+    })
   }
 
   function validateStep() {
-    if (step === 1 && form.contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.contactEmail.trim())) {
-      setError('Enter a valid contact email address.')
-      return false
+    if (step === 1) {
+      const companyError = validateModellingField('companyName', form.companyName)
+      const emailError = validateModellingContactEmail(form.contactEmail)
+      const mobileError = validateModellingContactMobile(form.contactMobile)
+      const nextFieldErrors = {}
+      if (companyError) nextFieldErrors.companyName = companyError
+      if (emailError) nextFieldErrors.contactEmail = emailError
+      if (mobileError) nextFieldErrors.contactMobile = mobileError
+      setFieldErrors(nextFieldErrors)
+      if (companyError || emailError || mobileError) {
+        setError(companyError || emailError || mobileError)
+        return false
+      }
     }
 
     if (step === 2) {
@@ -351,6 +423,16 @@ function ModellingRequirementWizard({ onCancel, onPublished, editingPost }) {
   async function publishRequirement(event) {
     event.preventDefault()
     if (step !== MODELLING_REQUIREMENT_STEPS.length || isSubmitting || !validateStep()) return
+    const emailError = validateModellingContactEmail(form.contactEmail)
+    const mobileError = validateModellingContactMobile(form.contactMobile)
+    if (emailError || mobileError) {
+      setFieldErrors({
+        ...(emailError ? { contactEmail: emailError } : {}),
+        ...(mobileError ? { contactMobile: mobileError } : {}),
+      })
+      setError(emailError || mobileError)
+      return
+    }
 
     setIsSubmitting(true)
     setError('')
@@ -387,7 +469,8 @@ function ModellingRequirementWizard({ onCancel, onPublished, editingPost }) {
   }
 
   function field(label, name, options = {}) {
-    const { type = 'text', placeholder = label, choices, fullWidth = false, min, max } = options
+    const { type = 'text', placeholder = label, choices, fullWidth = false, min, max, required = false } = options
+    const fieldError = fieldErrors[name] || ''
     const className = `modelling-requirement-field${fullWidth ? ' is-full' : ''}`
     return (
       <label className={className} key={name}>
@@ -405,12 +488,29 @@ function ModellingRequirementWizard({ onCancel, onPublished, editingPost }) {
           <input
             type={type}
             value={form[name]}
-            onChange={(event) => updateField(name, event.target.value)}
+            onChange={(event) => updateField(
+              name,
+              name === 'contactMobile'
+                ? normalizeModellingContactMobile(event.target.value)
+                : event.target.value,
+            )}
+            onBlur={() => handleFieldBlur(name)}
             placeholder={placeholder}
             min={min}
             max={max}
+            inputMode={name === 'contactMobile' ? 'numeric' : undefined}
+            maxLength={name === 'contactMobile' ? 10 : undefined}
+            pattern={name === 'contactMobile' ? '[0-9]{10}' : undefined}
+            required={required}
+            aria-invalid={Boolean(fieldError)}
+            style={fieldError ? { borderColor: '#b42318' } : undefined}
             disabled={isSubmitting}
           />
+        )}
+        {fieldError && (
+          <small role="alert" style={{ color: '#b42318', fontSize: '12px', fontWeight: 500 }}>
+            {fieldError}
+          </small>
         )}
       </label>
     )
@@ -436,7 +536,7 @@ function ModellingRequirementWizard({ onCancel, onPublished, editingPost }) {
           <section className="modelling-requirement-step">
             <h2>01. Production Information</h2>
             <div className="modelling-requirement-grid">
-              {field('Production / Company Name', 'companyName', { fullWidth: true })}
+              {field('Production / Company Name', 'companyName', { fullWidth: true, required: true })}
               {field('Contact Person Name', 'contactPersonName', { fullWidth: true })}
               {field('Contact Email', 'contactEmail', { type: 'email', fullWidth: true })}
               {field('Contact Mobile Number', 'contactMobile', { type: 'tel', fullWidth: true })}

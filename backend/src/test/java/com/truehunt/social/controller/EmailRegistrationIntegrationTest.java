@@ -23,8 +23,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -42,6 +46,9 @@ class EmailRegistrationIntegrationTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     private String nextIndianPhone(char leadingDigit) {
         long suffix = Math.abs((System.nanoTime() + SEQUENCE.incrementAndGet()) % 1_000_000_000L);
@@ -128,9 +135,16 @@ class EmailRegistrationIntegrationTest {
                 "",
                 "   ",
                 "invalid-email",
+                "usergmail.com",
                 "vamsi@",
                 "@gmail.com",
-                "vamsi gmail@gmail.com"
+                "user@gmail",
+                "user@@gmail.com",
+                "vamsi gmail@gmail.com",
+                "user..name@gmail.com",
+                ".user@gmail.com",
+                "user.@gmail.com",
+                "user@.gmail.com"
         );
 
         for (String invalid : invalidEmails) {
@@ -208,5 +222,57 @@ class EmailRegistrationIntegrationTest {
 
         assertThrows(DataIntegrityViolationException.class,
                 () -> userAccountRepository.saveAndFlush(duplicate));
+    }
+
+    @Test
+    void profileUpdateRejectsInvalidAndDuplicateEmailsAndNormalizesValidEmail() throws Exception {
+        long stamp = System.nanoTime();
+        String userOneEmail = "profile.one." + stamp + "@gmail.com";
+        String userTwoEmail = "profile.two." + stamp + "@gmail.com";
+
+        MvcResult regOne = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationJson(userOneEmail, nextIndianPhone('9'))))
+                .andExpect(status().isOk())
+                .andReturn();
+        String tokenOne = objectMapper.readTree(regOne.getResponse().getContentAsString())
+                .path("data").path("token").asText();
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationJson(userTwoEmail, nextIndianPhone('8'))))
+                .andExpect(status().isOk());
+
+        // 1. Invalid email in PATCH /api/profiles/me returns 400
+        mockMvc.perform(patch("/api/profiles/me")
+                        .header("Authorization", "Bearer " + tokenOne)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"user..name@gmail\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.errors.email").isNotEmpty());
+
+        // 2. Duplicate case-insensitive email in PATCH /api/profiles/me returns 409
+        mockMvc.perform(patch("/api/profiles/me")
+                        .header("Authorization", "Bearer " + tokenOne)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + userTwoEmail.toUpperCase(Locale.ROOT) + "\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("DUPLICATE_EMAIL"))
+                .andExpect(jsonPath("$.errors.email").value(DUPLICATE_EMAIL_MSG));
+
+        // 3. Valid mixed-case email normalizes to lowercase and syncs account
+        String updatedEmail = "  Updated.User." + stamp + "@Company.IN  ";
+        String normalizedUpdated = "updated.user." + stamp + "@company.in";
+        MvcResult updateRes = mockMvc.perform(patch("/api/profiles/me")
+                        .header("Authorization", "Bearer " + tokenOne)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + updatedEmail + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode updatedBody = objectMapper.readTree(updateRes.getResponse().getContentAsString());
+        assertEquals(normalizedUpdated, updatedBody.path("data").path("email").asText());
+        assertTrue(userAccountRepository.findByEmail(normalizedUpdated).isPresent());
     }
 }

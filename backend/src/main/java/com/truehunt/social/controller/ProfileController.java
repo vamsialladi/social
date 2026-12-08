@@ -118,7 +118,7 @@ public class ProfileController {
 
     @RequestMapping(value = "/me", method = {RequestMethod.PATCH, RequestMethod.PUT, RequestMethod.POST})
     public ResponseEntity<ApiResponse<ProfileDto>> updateMyProfile(
-            @RequestBody ProfileUpdateRequest updates,
+            @Valid @RequestBody ProfileUpdateRequest updates,
             @RequestHeader(value = "X-User-Email", required = false) String userEmail,
             @RequestHeader(value = "X-User-Id", required = false) String userId,
             HttpServletRequest request

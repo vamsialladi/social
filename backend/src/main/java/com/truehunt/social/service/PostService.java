@@ -2,6 +2,8 @@ package com.truehunt.social.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.i18n.phonenumbers.PhoneNumberUtil;
+import com.google.i18n.phonenumbers.Phonenumber.PhoneNumber;
 import com.truehunt.social.dto.CreatePostRequest;
 import com.truehunt.social.dto.ProfileDto;
 import com.truehunt.social.exception.ApiException;
@@ -10,6 +12,8 @@ import com.truehunt.social.exception.ResourceNotFoundException;
 import com.truehunt.social.exception.UnauthorizedException;
 import com.truehunt.social.model.*;
 import com.truehunt.social.repository.*;
+import com.truehunt.social.validation.EmailPolicy;
+import com.truehunt.social.validation.PhoneNumberPolicy;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -123,9 +127,7 @@ public class PostService {
     }
 
     public List<Map<String, Object>> getOpportunities(String userIdentity) {
-        return postRepository.findAllByTypeIgnoreCaseOrderByCreatedAtDesc("opportunity").stream()
-                .map(post -> toUserAwareDto(post, userIdentity))
-                .collect(Collectors.toList());
+        return getPosts("opportunity", userIdentity);
     }
 
     public Map<String, Object> getPostById(String id, String userIdentity) {
@@ -221,12 +223,15 @@ public class PostService {
         post.setInvestorProfileId(req.getInvestorProfileId());
 
         if (req.getOpportunityDetails() != null) {
+            validateOpportunityContactDetails(req.getOpportunityDetails());
             post.setOpportunityDetails(req.getOpportunityDetails());
         }
 
         PostEntity saved = postRepository.save(post);
 
-        if (notificationRepository != null && !"casting".equalsIgnoreCase(saved.getType())) {
+        if (notificationRepository != null
+                && !"casting".equalsIgnoreCase(saved.getType())
+                && !"private".equalsIgnoreCase(saved.getAudience())) {
             String authorName = saved.getAuthorName() != null && !saved.getAuthorName().isBlank()
                     ? saved.getAuthorName()
                     : "Your connection";
@@ -320,6 +325,7 @@ public class PostService {
             throw new UnauthorizedException("You can only edit opportunities that you posted.");
         }
 
+        validateOpportunityContactDetails(req.getOpportunityDetails());
         post.setTitle(req.getTitle());
         post.setContent(req.getContent());
         post.setOpportunityDetails(req.getOpportunityDetails());
@@ -370,6 +376,7 @@ public class PostService {
             post.setContent(req.getContent());
         }
         if (req.getOpportunityDetails() != null) {
+            validateOpportunityContactDetails(req.getOpportunityDetails());
             post.setOpportunityDetails(req.getOpportunityDetails());
         }
         if (req.getAudience() != null && !req.getAudience().isBlank()) {
@@ -476,34 +483,117 @@ public class PostService {
         List<Map<String, Object>> likers = new ArrayList<>();
         Set<String> includedProfileIds = new HashSet<>();
         for (String likerIdentity : post.likedByUserIdentities()) {
+            String lookupIdentity = "me".equalsIgnoreCase(likerIdentity) ? "1000001" : likerIdentity;
+            ProfileDto profile = null;
             try {
-                ProfileDto profile = profileService.getProfileById(likerIdentity, userIdentity);
+                profile = profileService != null
+                        ? profileService.getProfileById(lookupIdentity, userIdentity)
+                        : null;
+            } catch (ApiException exception) {
+                if (!exception.getStatus().is4xxClientError()) {
+                    throw exception;
+                }
+            }
+
+            if (profile != null) {
                 String profileId = profile.getId() != null ? profile.getId() : profile.getUserId();
                 String normalizedProfileId = profileId == null ? "" : profileId.trim().toLowerCase(Locale.ROOT);
                 if (normalizedProfileId.isEmpty() || !includedProfileIds.add(normalizedProfileId)) {
                     continue;
                 }
-                Map<String, Object> liker = new LinkedHashMap<>();
-                liker.put("id", profileId);
-                liker.put("userId", profile.getUserId());
-                liker.put("name", profile.getName());
-                liker.put("headline", profile.getHeadline());
-                liker.put("role", profile.getRole());
-                liker.put("profileImageUrl", profile.getProfileImageUrl());
-                liker.put("avatar", profile.getAvatar());
-                liker.put("isConnected", Boolean.TRUE.equals(profile.getIsConnected()));
-                liker.put("isPending", Boolean.TRUE.equals(profile.getIsPending()));
-                liker.put("isOutgoingPending", Boolean.TRUE.equals(profile.getIsOutgoingPending()));
-                liker.put("isIncomingPending", Boolean.TRUE.equals(profile.getIsIncomingPending()));
-                likers.add(liker);
-            } catch (ApiException exception) {
-                if (exception.getStatus().is4xxClientError()) {
+                likers.add(buildLikerSummary(
+                        profileId,
+                        profile.getUserId(),
+                        profile.getName(),
+                        profile.getHeadline(),
+                        profile.getRole(),
+                        profile.getProfileImageUrl(),
+                        profile.getAvatar(),
+                        Boolean.TRUE.equals(profile.getIsConnected()),
+                        Boolean.TRUE.equals(profile.getIsPending()),
+                        Boolean.TRUE.equals(profile.getIsOutgoingPending()),
+                        Boolean.TRUE.equals(profile.getIsIncomingPending())
+                ));
+                continue;
+            }
+
+            ProfileEntity fallbackProfile = findCurrentProfileSafely(lookupIdentity);
+            if (fallbackProfile != null) {
+                String profileId = fallbackProfile.getUserId() != null && !fallbackProfile.getUserId().isBlank()
+                        ? fallbackProfile.getUserId()
+                        : lookupIdentity;
+                String normalizedProfileId = profileId.trim().toLowerCase(Locale.ROOT);
+                if (normalizedProfileId.isEmpty() || !includedProfileIds.add(normalizedProfileId)) {
                     continue;
                 }
-                throw exception;
+                String avatar = fallbackProfile.getProfileImageUrl() != null
+                        ? fallbackProfile.getProfileImageUrl()
+                        : "";
+                String name = fallbackProfile.getName() != null && !fallbackProfile.getName().isBlank()
+                        ? fallbackProfile.getName()
+                        : resolveCommentAuthorName(null, lookupIdentity, null);
+                likers.add(buildLikerSummary(
+                        profileId,
+                        profileId,
+                        name,
+                        fallbackProfile.getHeadline() != null ? fallbackProfile.getHeadline() : "",
+                        fallbackProfile.getRole() != null ? fallbackProfile.getRole() : "",
+                        avatar,
+                        avatar,
+                        false,
+                        false,
+                        false,
+                        false
+                ));
+                continue;
             }
+
+            String normalizedIdentity = lookupIdentity == null ? "" : lookupIdentity.trim().toLowerCase(Locale.ROOT);
+            if (normalizedIdentity.isEmpty() || !includedProfileIds.add(normalizedIdentity)) {
+                continue;
+            }
+            likers.add(buildLikerSummary(
+                    lookupIdentity,
+                    lookupIdentity,
+                    resolveCommentAuthorName(null, lookupIdentity, null),
+                    "",
+                    "",
+                    "",
+                    "",
+                    false,
+                    false,
+                    false,
+                    false
+            ));
         }
         return likers;
+    }
+
+    private Map<String, Object> buildLikerSummary(
+            String id,
+            String userId,
+            String name,
+            String headline,
+            String role,
+            String profileImageUrl,
+            String avatar,
+            boolean isConnected,
+            boolean isPending,
+            boolean isOutgoingPending,
+            boolean isIncomingPending) {
+        Map<String, Object> liker = new LinkedHashMap<>();
+        liker.put("id", id);
+        liker.put("userId", userId);
+        liker.put("name", name);
+        liker.put("headline", headline);
+        liker.put("role", role);
+        liker.put("profileImageUrl", profileImageUrl);
+        liker.put("avatar", avatar);
+        liker.put("isConnected", isConnected);
+        liker.put("isPending", isPending);
+        liker.put("isOutgoingPending", isOutgoingPending);
+        liker.put("isIncomingPending", isIncomingPending);
+        return liker;
     }
 
     @Transactional
@@ -1220,31 +1310,62 @@ public class PostService {
         for (OpportunityApplicationEntity application :
                 opportunityApplicationRepository.findAllByPostIdOrderByAppliedAtDesc(post.getId())) {
             String applicantIdentity = application.getApplicantIdentity();
-            ProfileEntity profile = profileService != null
-                    ? profileService.findCurrentProfile(applicantIdentity)
-                    : null;
+            Map<String, Object> applicationDetails = parseJsonMap(application.getNote());
+            ProfileEntity profile = findCurrentProfileSafely(applicantIdentity);
+            if (profile == null) {
+                String fallbackEmail = firstNonBlank(applicationDetails, "emailAddress", "email");
+                if (!fallbackEmail.isEmpty()) {
+                    profile = findCurrentProfileSafely(fallbackEmail);
+                }
+            }
+            String resolvedApplicantName = firstNonBlank(
+                    Map.of(
+                            "application", application.getApplicantName() != null ? application.getApplicantName() : "",
+                            "profile", profile != null && profile.getName() != null ? profile.getName() : "",
+                            "detailFullName", stringValue(applicationDetails, "fullName"),
+                            "detailName", stringValue(applicationDetails, "name"),
+                            "identity", applicantIdentity != null ? applicantIdentity : ""
+                    ),
+                    "application",
+                    "profile",
+                    "detailFullName",
+                    "detailName",
+                    "identity"
+            );
+            String resolvedProfileImage = (profile != null && profile.getProfileImageUrl() != null
+                    && !profile.getProfileImageUrl().isBlank())
+                    ? profile.getProfileImageUrl()
+                    : firstNonBlank(applicationDetails, "profilePhotoUrl", "avatar");
+            String resolvedHeadline = profile != null
+                    ? firstNonBlank(Map.of(
+                            "headline", profile.getHeadline() != null ? profile.getHeadline() : "",
+                            "role", profile.getRole() != null ? profile.getRole() : "",
+                            "primaryCraft", profile.getPrimaryCraft() != null ? profile.getPrimaryCraft() : ""
+                    ), "headline", "role", "primaryCraft")
+                    : "";
+            String resolvedExperience = firstNonBlank(
+                    Map.of(
+                            "application", application.getExperience() != null ? application.getExperience() : "",
+                            "detailExperience", stringValue(applicationDetails, "experienceLevel"),
+                            "profileExperience", profile != null && profile.getExperience() != null
+                                    ? profile.getExperience()
+                                    : ""
+                    ),
+                    "application",
+                    "detailExperience",
+                    "profileExperience"
+            );
             Map<String, Object> applicationDto = new LinkedHashMap<>();
             applicationDto.put("id", String.valueOf(application.getId()));
             applicationDto.put("applicantId", profile != null && profile.getUserId() != null
+                    && !profile.getUserId().isBlank()
                     ? profile.getUserId()
                     : applicantIdentity);
-            applicationDto.put("applicantName", firstNonBlank(
-                    Map.of(
-                            "application", application.getApplicantName() != null ? application.getApplicantName() : "",
-                            "profile", profile != null && profile.getName() != null ? profile.getName() : ""
-                    ),
-                    "application",
-                    "profile"
-            ));
-            applicationDto.put("profileImageUrl", profile != null ? profile.getProfileImageUrl() : "");
-            applicationDto.put("headline", profile != null
-                    ? firstNonBlank(Map.of(
-                            "headline", profile.getHeadline() != null ? profile.getHeadline() : "",
-                            "role", profile.getRole() != null ? profile.getRole() : ""
-                    ), "headline", "role")
-                    : "");
-            applicationDto.put("experience", application.getExperience() != null ? application.getExperience() : "");
-            applicationDto.put("applicationDetails", parseJsonMap(application.getNote()));
+            applicationDto.put("applicantName", resolvedApplicantName);
+            applicationDto.put("profileImageUrl", resolvedProfileImage);
+            applicationDto.put("headline", resolvedHeadline);
+            applicationDto.put("experience", resolvedExperience);
+            applicationDto.put("applicationDetails", applicationDetails);
             applicationDto.put("note", application.getNote() != null ? application.getNote() : "");
             applicationDto.put("appliedAt", application.getAppliedAt() != null
                     ? application.getAppliedAt().toString()
@@ -1399,24 +1520,50 @@ public class PostService {
         }
         if ("connections".equals(audience)) {
             String authorIdNorm = normalizeCommentOwnerIdentity(post.getAuthorId());
-            if (authorIdNorm.isEmpty() || !connectedTargetIds.contains(authorIdNorm)) {
+            if (authorIdNorm.isEmpty()) {
                 return false;
             }
+            if (connectedTargetIds.contains(authorIdNorm)) {
+                return true;
+            }
+            Set<String> authorIdentities = resolveTargetUserIdentities(post.getAuthorId(), null);
+            return authorIdentities.stream().anyMatch(connectedTargetIds::contains);
         }
         return true;
     }
 
     private Set<String> resolveConnectedTargetIds(Set<String> callerIdentities) {
         Set<String> connected = new HashSet<>();
-        if (relationshipRepository == null)
+        if (relationshipRepository == null || callerIdentities == null || callerIdentities.isEmpty()) {
             return connected;
+        }
+        Set<String> normalizedCallerIds = new HashSet<>();
         for (String cid : callerIdentities) {
-            for (UserProfileRelationshipEntity rel : relationshipRepository.findAllByOwnerUserIdAndConnectedTrue(cid)) {
-                if (rel.getTargetProfileId() != null && !rel.getTargetProfileId().isBlank()) {
-                    connected.add(rel.getTargetProfileId().trim().toLowerCase(Locale.ROOT));
-                }
+            if (cid != null && !cid.isBlank()) {
+                normalizedCallerIds.add(cid.trim().toLowerCase(Locale.ROOT));
             }
         }
+        if (normalizedCallerIds.isEmpty()) {
+            return connected;
+        }
+        for (UserProfileRelationshipEntity rel : relationshipRepository.findAll()) {
+            if (rel == null || (!rel.isConnected() && !"ACCEPTED".equalsIgnoreCase(rel.getStatus()))) {
+                continue;
+            }
+            String owner = rel.getOwnerUserId() != null ? rel.getOwnerUserId().trim().toLowerCase(Locale.ROOT) : "";
+            String target = rel.getTargetProfileId() != null ? rel.getTargetProfileId().trim().toLowerCase(Locale.ROOT) : "";
+            if (owner.isEmpty() || target.isEmpty()) {
+                continue;
+            }
+            if (normalizedCallerIds.contains(owner)) {
+                connected.add(target);
+                connected.addAll(resolveTargetUserIdentities(rel.getTargetProfileId(), null));
+            } else if (normalizedCallerIds.contains(target)) {
+                connected.add(owner);
+                connected.addAll(resolveTargetUserIdentities(rel.getOwnerUserId(), null));
+            }
+        }
+        connected.remove("");
         return connected;
     }
 
@@ -1496,8 +1643,12 @@ public class PostService {
         if (audience == null || audience.isBlank())
             return "public";
         String norm = audience.trim().toLowerCase(Locale.ROOT);
-        if ("connections".equals(norm) || "private".equals(norm)) {
-            return norm;
+        if ("connections".equals(norm) || "connections only".equals(norm)
+                || "connections-only".equals(norm) || "connections_only".equals(norm)) {
+            return "connections";
+        }
+        if ("private".equals(norm) || "only me".equals(norm) || "only_me".equals(norm)) {
+            return "private";
         }
         return "public";
     }
@@ -1817,5 +1968,54 @@ public class PostService {
             }
         }
         return true;
+    }
+
+    private void validateOpportunityContactDetails(Map<String, Object> details) {
+        if (details == null || details.isEmpty()) {
+            return;
+        }
+        boolean isModellingRequirement = details.containsKey("modellingCategory")
+                || details.containsKey("numberOfModels")
+                || details.containsKey("minimumHeight")
+                || details.containsKey("contactEmail")
+                || details.containsKey("contactMobile");
+
+        Object rawEmail = details.get("contactEmail");
+        String emailTrimmed = rawEmail == null ? "" : String.valueOf(rawEmail).trim();
+        if (isModellingRequirement && emailTrimmed.isEmpty()) {
+            throw new BadRequestException("Contact email is required.");
+        }
+        if (!emailTrimmed.isEmpty()) {
+            if (EmailPolicy.validate(emailTrimmed) != null) {
+                throw new BadRequestException("Enter a valid contact email address.");
+            }
+        }
+
+        Object rawMobile = details.get("contactMobile");
+        String mobileTrimmed = rawMobile == null ? "" : String.valueOf(rawMobile).trim();
+        if (isModellingRequirement && mobileTrimmed.isEmpty()) {
+            throw new BadRequestException("Contact mobile number is required.");
+        }
+        if (!mobileTrimmed.isEmpty()) {
+            String phoneError = validateContactMobile(mobileTrimmed);
+            if (phoneError != null) {
+                throw new BadRequestException(phoneError);
+            }
+        }
+    }
+
+    private String validateContactMobile(String mobile) {
+        if (mobile.startsWith("+")) {
+            try {
+                PhoneNumberUtil phoneUtil = PhoneNumberUtil.getInstance();
+                PhoneNumber parsed = phoneUtil.parse(mobile, "ZZ");
+                String region = phoneUtil.getRegionCodeForNumber(parsed);
+                if (region != null && !"ZZ".equals(region)) {
+                    return PhoneNumberPolicy.validate(mobile, region, null);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return PhoneNumberPolicy.validate(mobile);
     }
 }

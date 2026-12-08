@@ -10,6 +10,14 @@
   import { EXPERIENCE_OPTIONS, REGISTRATION_CRAFTS, SUB_CRAFTS_BY_PRIMARY_CRAFT } from '../../services/mockData'
   import ProfileBanner from './ProfileBanner.jsx'
   import PromotionCard from './PromotionCard'
+  import {
+    SUPPORTED_COUNTRIES,
+    extractNationalDigits,
+    getEmailValidationError,
+    normalizeEmail,
+    resolveCountryFromProfile,
+    validatePhoneInput,
+  } from '../../components/common/contactValidation'
 
   function formatHeightInFeet(heightCm) {
     const centimeters = Number(heightCm)
@@ -151,36 +159,12 @@
     return summaryParts.join(', ')
   }
 
-  function extractDigits(val) {
-    if (!val) return ''
-    const digits = String(val).replace(/\D/g, '')
-    if (digits.length === 12 && digits.startsWith('91')) {
-      return digits.slice(2)
-    }
-    if (digits.length === 11 && digits.startsWith('0')) {
-      return digits.slice(1)
-    }
-    return digits.slice(0, 10)
+  function extractDigits(val, countryObj) {
+    return extractNationalDigits(val, countryObj)
   }
 
-  function validatePhoneNumber(value, isRequired = false, fieldName = 'Phone number') {
-    const trimmed = String(value || '').trim()
-    if (!trimmed) {
-      if (isRequired) {
-        return `${fieldName} is required.`
-      }
-      return ''
-    }
-    if (!/^\d+$/.test(trimmed)) {
-      return `${fieldName} must contain numbers only.`
-    }
-    if (trimmed.length !== 10) {
-      return `${fieldName} must be exactly 10 digits.`
-    }
-    if (!/^[6-9]/.test(trimmed)) {
-      return `${fieldName} must start with 6, 7, 8, or 9.`
-    }
-    return ''
+  function validatePhoneNumber(value, isRequired = false, countryObj = SUPPORTED_COUNTRIES[0]) {
+    return validatePhoneInput(value, countryObj, { required: isRequired })
   }
 
   function OrganizationPicker({ options, value, onChange }) {
@@ -733,17 +717,33 @@
     const [isSubmittingProfile, setIsSubmittingProfile] = useState(false)
     const [profileFormKey, setProfileFormKey] = useState(0)
     const [isEditingProfile, setIsEditingProfile] = useState(false)
-    const [phoneDraft, setPhoneDraft] = useState(() => extractDigits(profileDetails.phone))
-    const [professionalPhoneDraft, setProfessionalPhoneDraft] = useState(() => extractDigits(profileDetails.professionalPhone))
+    const [phoneCountryCode, setPhoneCountryCode] = useState(
+      () => resolveCountryFromProfile(profileDetails.phone, profileDetails.country, profileDetails.countryCode).code,
+    )
+    const selectedPhoneCountry = SUPPORTED_COUNTRIES.find((c) => c.code === phoneCountryCode) || SUPPORTED_COUNTRIES[0]
+    const [phoneDraft, setPhoneDraft] = useState(() => extractDigits(
+      profileDetails.phone,
+      resolveCountryFromProfile(profileDetails.phone, profileDetails.country, profileDetails.countryCode),
+    ))
+    const [professionalPhoneDraft, setProfessionalPhoneDraft] = useState(() => extractDigits(
+      profileDetails.professionalPhone,
+      resolveCountryFromProfile(profileDetails.phone, profileDetails.country, profileDetails.countryCode),
+    ))
+    const [emailDraft, setEmailDraft] = useState(() => profileDetails.email || '')
     const [phoneError, setPhoneError] = useState('')
     const [professionalPhoneError, setProfessionalPhoneError] = useState('')
+    const [emailError, setEmailError] = useState('')
 
     useEffect(() => {
       if (!isEditingProfile) {
-        setPhoneDraft(extractDigits(profileDetails.phone))
-        setProfessionalPhoneDraft(extractDigits(profileDetails.professionalPhone))
+        const resolvedCountry = resolveCountryFromProfile(profileDetails.phone, profileDetails.country, profileDetails.countryCode)
+        setPhoneCountryCode(resolvedCountry.code)
+        setPhoneDraft(extractDigits(profileDetails.phone, resolvedCountry))
+        setProfessionalPhoneDraft(extractDigits(profileDetails.professionalPhone, resolvedCountry))
+        setEmailDraft(profileDetails.email || '')
+        setEmailError('')
       }
-    }, [profileDetails.phone, profileDetails.professionalPhone, isEditingProfile])
+    }, [profileDetails.phone, profileDetails.professionalPhone, profileDetails.email, profileDetails.country, profileDetails.countryCode, isEditingProfile])
 
     function handlePhoneKeyDown(e) {
       if (
@@ -759,20 +759,24 @@
 
     function handlePhoneChange(e) {
       const raw = e.target.value
-      const onlyDigits = raw.replace(/\D/g, '').slice(0, 10)
+      const maxLen = selectedPhoneCountry.maxDigits ?? selectedPhoneCountry.digits
+      const onlyDigits = raw.replace(/\D/g, '').slice(0, maxLen)
       setPhoneDraft(onlyDigits)
-      if (phoneError) {
-        setPhoneError(validatePhoneNumber(onlyDigits, true, 'Personal phone number'))
-      }
+      setPhoneError(validatePhoneNumber(onlyDigits, true, selectedPhoneCountry))
     }
 
     function handleProfessionalPhoneChange(e) {
       const raw = e.target.value
-      const onlyDigits = raw.replace(/\D/g, '').slice(0, 10)
+      const maxLen = selectedPhoneCountry.maxDigits ?? selectedPhoneCountry.digits
+      const onlyDigits = raw.replace(/\D/g, '').slice(0, maxLen)
       setProfessionalPhoneDraft(onlyDigits)
-      if (professionalPhoneError) {
-        setProfessionalPhoneError(validatePhoneNumber(onlyDigits, false, 'Professional phone number'))
-      }
+      setProfessionalPhoneError(onlyDigits ? validatePhoneNumber(onlyDigits, false, selectedPhoneCountry) : '')
+    }
+
+    function handleEmailChange(e) {
+      const nextEmail = e.target.value
+      setEmailDraft(nextEmail)
+      setEmailError(getEmailValidationError(nextEmail))
     }
     const [dateOfBirthDraft, setDateOfBirthDraft] = useState('')
     const [genderDraft, setGenderDraft] = useState(profileDetails.gender || '')
@@ -2054,10 +2058,14 @@
       setProfilePic(null)
       setProfilePreview(profileDetails.profileImageUrl || '')
       setIsProfileImageRemoved(false)
-      setPhoneDraft(extractDigits(profileDetails.phone))
-      setProfessionalPhoneDraft(extractDigits(profileDetails.professionalPhone))
+      const resolvedCountry = resolveCountryFromProfile(profileDetails.phone, profileDetails.country, profileDetails.countryCode)
+      setPhoneCountryCode(resolvedCountry.code)
+      setPhoneDraft(extractDigits(profileDetails.phone, resolvedCountry))
+      setProfessionalPhoneDraft(extractDigits(profileDetails.professionalPhone, resolvedCountry))
+      setEmailDraft(profileDetails.email || '')
       setPhoneError('')
       setProfessionalPhoneError('')
+      setEmailError('')
       setIsEditingProfile(false)
     }
 
@@ -2348,10 +2356,14 @@
       setDateOfBirthDraft(profileDetails.dateOfBirth || '')
       setGenderDraft(profileDetails.gender || '')
       setProfilePreview(profileDetails.profileImageUrl || profilePreview)
-      setPhoneDraft(extractDigits(profileDetails.phone))
-      setProfessionalPhoneDraft(extractDigits(profileDetails.professionalPhone))
+      const resolvedCountry = resolveCountryFromProfile(profileDetails.phone, profileDetails.country, profileDetails.countryCode)
+      setPhoneCountryCode(resolvedCountry.code)
+      setPhoneDraft(extractDigits(profileDetails.phone, resolvedCountry))
+      setProfessionalPhoneDraft(extractDigits(profileDetails.professionalPhone, resolvedCountry))
+      setEmailDraft(profileDetails.email || '')
       setPhoneError('')
       setProfessionalPhoneError('')
+      setEmailError('')
       setProfileFormKey((key) => key + 1)
       setIsEditingProfile(true)
     }
@@ -2529,7 +2541,7 @@
         return
       }
 
-      const personalPhoneErr = validatePhoneNumber(phoneDraft, true, 'Personal phone number')
+      const personalPhoneErr = validatePhoneNumber(phoneDraft, true, selectedPhoneCountry)
       if (personalPhoneErr) {
         setPhoneError(personalPhoneErr)
         const phoneInput = form.elements.namedItem('phone')
@@ -2546,7 +2558,7 @@
         if (phoneInput) phoneInput.setCustomValidity('')
       }
 
-      const professionalPhoneErr = validatePhoneNumber(professionalPhoneDraft, false, 'Professional phone number')
+      const professionalPhoneErr = validatePhoneNumber(professionalPhoneDraft, false, selectedPhoneCountry)
       if (professionalPhoneErr) {
         setProfessionalPhoneError(professionalPhoneErr)
         const profInput = form.elements.namedItem('professionalPhone')
@@ -2561,6 +2573,23 @@
         setProfessionalPhoneError('')
         const profInput = form.elements.namedItem('professionalPhone')
         if (profInput) profInput.setCustomValidity('')
+      }
+
+      const emailValidationErr = getEmailValidationError(emailDraft)
+      if (emailValidationErr) {
+        setEmailError(emailValidationErr)
+        const emailInput = form.elements.namedItem('email')
+        if (emailInput) {
+          emailInput.focus()
+          emailInput.setCustomValidity(emailValidationErr)
+          emailInput.reportValidity()
+        }
+        setValidationError(emailValidationErr)
+        return
+      } else {
+        setEmailError('')
+        const emailInput = form.elements.namedItem('email')
+        if (emailInput) emailInput.setCustomValidity('')
       }
 
       const heightField = form.elements.namedItem('height')
@@ -2607,7 +2636,9 @@
           name: formData.get('name') || '',
           phone: phoneDraft.trim(),
           professionalPhone: professionalPhoneDraft.trim(),
-          email: formData.get('email')?.trim() || '',
+          country: selectedPhoneCountry.code,
+          countryCode: selectedPhoneCountry.dialCode,
+          email: normalizeEmail(emailDraft),
           experience: formData.get('experience') || '',
           dateOfBirth: formData.get('dateOfBirth') || '',
           height: heightInCentimeters,
@@ -2640,7 +2671,20 @@
         setIsEditingProfile(false)
       } catch (err) {
         console.error('Failed to save profile:', err)
-        setValidationError(err.message || 'Could not save your profile. Please try again.')
+        const message = err.message || 'Could not save your profile. Please try again.'
+        const backendEmailError = err.fields?.email
+        const backendPhoneError = err.fields?.phoneNumber || err.fields?.phone
+        const backendProfPhoneError = err.fields?.professionalPhone
+        if (backendEmailError || err.code === 'DUPLICATE_EMAIL' || /email/i.test(message)) {
+          setEmailError(backendEmailError || message)
+        }
+        if (backendPhoneError || err.code === 'DUPLICATE_PHONE_NUMBER' || /phone/i.test(message)) {
+          setPhoneError(backendPhoneError || message)
+        }
+        if (backendProfPhoneError) {
+          setProfessionalPhoneError(backendProfPhoneError)
+        }
+        setValidationError(backendEmailError || backendPhoneError || backendProfPhoneError || message)
       } finally {
         setIsSubmittingProfile(false)
       }
@@ -5140,22 +5184,54 @@
                 </div>
                 <div className={`form-field${phoneError ? ' has-error' : ''}`}>
                   <label htmlFor="phone">Personal phone number</label>
-                  <input
-                    id="phone"
-                    name="phone"
-                    type="tel"
-                    inputMode="numeric"
-                    autoComplete="tel"
-                    maxLength={10}
-                    value={phoneDraft}
-                    onChange={handlePhoneChange}
-                    onKeyDown={handlePhoneKeyDown}
-                    onBlur={() => setPhoneError(validatePhoneNumber(phoneDraft, true, 'Personal phone number'))}
-                    placeholder="e.g. 9876543210"
-                    className={phoneError ? 'is-invalid' : ''}
-                    aria-invalid={Boolean(phoneError)}
-                    aria-describedby={phoneError ? 'phone-error' : undefined}
-                  />
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    <select
+                      id="profile-country-code"
+                      name="countryCode"
+                      aria-label="Country calling code"
+                      value={phoneCountryCode}
+                      onChange={(event) => {
+                        const nextCode = event.target.value
+                        const nextCountry = SUPPORTED_COUNTRIES.find((c) => c.code === nextCode) || SUPPORTED_COUNTRIES[0]
+                        const maxLen = nextCountry.maxDigits ?? nextCountry.digits
+                        const trimmedPhone = phoneDraft.replace(/\D/g, '').slice(0, maxLen)
+                        const trimmedProf = professionalPhoneDraft.replace(/\D/g, '').slice(0, maxLen)
+                        setPhoneCountryCode(nextCode)
+                        setPhoneDraft(trimmedPhone)
+                        setProfessionalPhoneDraft(trimmedProf)
+                        setPhoneError(validatePhoneNumber(trimmedPhone, true, nextCountry))
+                        if (trimmedProf) {
+                          setProfessionalPhoneError(validatePhoneNumber(trimmedProf, false, nextCountry))
+                        } else {
+                          setProfessionalPhoneError('')
+                        }
+                      }}
+                      style={{ width: '110px', flexShrink: 0 }}
+                    >
+                      {SUPPORTED_COUNTRIES.map((countryOption) => (
+                        <option key={countryOption.code} value={countryOption.code}>
+                          {countryOption.dialCode} ({countryOption.code})
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      id="phone"
+                      name="phone"
+                      type="tel"
+                      inputMode="numeric"
+                      autoComplete="tel"
+                      maxLength={selectedPhoneCountry.maxDigits ?? selectedPhoneCountry.digits}
+                      value={phoneDraft}
+                      onChange={handlePhoneChange}
+                      onKeyDown={handlePhoneKeyDown}
+                      onBlur={() => setPhoneError(validatePhoneNumber(phoneDraft, true, selectedPhoneCountry))}
+                      placeholder={selectedPhoneCountry.placeholder}
+                      className={phoneError ? 'is-invalid' : ''}
+                      aria-invalid={Boolean(phoneError)}
+                      aria-describedby={phoneError ? 'phone-error' : undefined}
+                      style={{ flex: 1, minWidth: 0 }}
+                    />
+                  </div>
                   {phoneError && (
                     <span id="phone-error" className="field-error" role="alert">
                       {phoneError}
@@ -5170,12 +5246,12 @@
                     type="tel"
                     inputMode="numeric"
                     autoComplete="tel"
-                    maxLength={10}
+                    maxLength={selectedPhoneCountry.maxDigits ?? selectedPhoneCountry.digits}
                     value={professionalPhoneDraft}
                     onChange={handleProfessionalPhoneChange}
                     onKeyDown={handlePhoneKeyDown}
-                    onBlur={() => setProfessionalPhoneError(validatePhoneNumber(professionalPhoneDraft, false, 'Professional phone number'))}
-                    placeholder="e.g. 9876543210"
+                    onBlur={() => setProfessionalPhoneError(professionalPhoneDraft ? validatePhoneNumber(professionalPhoneDraft, false, selectedPhoneCountry) : '')}
+                    placeholder={selectedPhoneCountry.placeholder}
                     className={professionalPhoneError ? 'is-invalid' : ''}
                     aria-invalid={Boolean(professionalPhoneError)}
                     aria-describedby={professionalPhoneError ? 'professional-phone-error' : undefined}
@@ -5186,16 +5262,26 @@
                     </span>
                   )}
                 </div>
-                <div className="form-field">
+                <div className={`form-field${emailError ? ' has-error' : ''}`}>
                   <label htmlFor="email">Email address</label>
                   <input
                     id="email"
                     name="email"
                     type="email"
                     autoComplete="email"
-                    defaultValue={profileDetails.email}
+                    value={emailDraft}
+                    onChange={handleEmailChange}
+                    onBlur={() => setEmailError(getEmailValidationError(emailDraft))}
                     placeholder="e.g. artist@example.com"
+                    className={emailError ? 'is-invalid' : ''}
+                    aria-invalid={Boolean(emailError)}
+                    aria-describedby={emailError ? 'profile-email-error' : undefined}
                   />
+                  {emailError && (
+                    <span id="profile-email-error" className="field-error" role="alert">
+                      {emailError}
+                    </span>
+                  )}
                 </div>
                 <div className="form-field">
                   <label htmlFor="experience">Experience</label>
@@ -5348,7 +5434,17 @@
               {isSubmitted && <p className="submit-success">Your profile is ready. Thanks for reaching out!</p>}
               {!validationError && !isSubmitted && <p>Your details help us connect you with the right opportunities.</p>}
             </div>
-            <button className="submit-button" type="submit" disabled={isSubmittingProfile || isProfilePhotoBlocked}>
+            <button
+              className="submit-button"
+              type="submit"
+              disabled={
+                isSubmittingProfile
+                || isProfilePhotoBlocked
+                || Boolean(getEmailValidationError(emailDraft))
+                || Boolean(validatePhoneNumber(phoneDraft, true, selectedPhoneCountry))
+                || Boolean(professionalPhoneDraft && validatePhoneNumber(professionalPhoneDraft, false, selectedPhoneCountry))
+              }
+            >
               {isSubmittingProfile && <span className="submit-spinner" aria-hidden="true" />}
               {isSubmittingProfile ? 'Saving…' : 'Submit'}
             </button>

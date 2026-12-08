@@ -1,5 +1,6 @@
 package com.truehunt.social.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.truehunt.social.model.UserAccountEntity;
 import com.truehunt.social.repository.UserAccountRepository;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -42,6 +44,9 @@ class PhoneNumberRegistrationIntegrationTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     private String nextIndianPhone(char leadingDigit) {
         long suffix = Math.abs((System.nanoTime() + SEQUENCE.incrementAndGet()) % 1_000_000_000L);
@@ -212,7 +217,9 @@ class PhoneNumberRegistrationIntegrationTest {
                 "",
                 "   ",
                 "98765",
+                "987654321",
                 "98765432101",
+                "0123456789",
                 "5876543210",
                 "1234567890",
                 "98765abc10",
@@ -291,6 +298,73 @@ class PhoneNumberRegistrationIntegrationTest {
                         .content(internationalRegistrationJson("us.short@truehunt.in", "41555526", "US", "+1")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.phoneNumber").value("Please enter the correct number of digits for the selected country."));
+
+        // 9. Mismatched country and calling code
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(internationalRegistrationJson("mismatch@truehunt.in", "9876543210", "US", "+91")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.phoneNumber").value("Please select a valid country."));
+    }
+
+    @Test
+    void registrationStoresCountryCodeAndNationalNumberSeparatelyAndProfileUpdateValidatesPhones() throws Exception {
+        long stamp = System.nanoTime();
+        String userAEmail = "phone.split.a." + stamp + "@truehunt.in";
+        String userBEmail = "phone.split.b." + stamp + "@truehunt.in";
+        String initialPhone = nextIndianPhone('9');
+        String otherPhone = nextIndianPhone('8');
+
+        MvcResult regA = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(internationalRegistrationJson(userAEmail, initialPhone, "IN", "+91")))
+                .andExpect(status().isOk())
+                .andReturn();
+        String tokenA = objectMapper.readTree(regA.getResponse().getContentAsString())
+                .path("data").path("token").asText();
+
+        UserAccountEntity savedA = userAccountRepository.findByEmail(userAEmail).orElseThrow();
+        assertEquals("+91", savedA.getCountryCode());
+        assertEquals("IN", savedA.getCountry());
+        assertEquals(initialPhone, savedA.getNationalNumber());
+        assertEquals("+91" + initialPhone, savedA.getPhoneNumber());
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(internationalRegistrationJson(userBEmail, otherPhone, "IN", "+91")))
+                .andExpect(status().isOk());
+
+        // Invalid phone in PATCH /api/profiles/me rejected with 400
+        mockMvc.perform(patch("/api/profiles/me")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phone\":\"1234567890\",\"country\":\"IN\",\"countryCode\":\"+91\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.phoneNumber").isNotEmpty());
+
+        // Duplicate phone in PATCH /api/profiles/me rejected with 409
+        mockMvc.perform(patch("/api/profiles/me")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phone\":\"" + otherPhone + "\",\"country\":\"IN\",\"countryCode\":\"+91\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("DUPLICATE_PHONE_NUMBER"))
+                .andExpect(jsonPath("$.errors.phoneNumber").value(DUPLICATE_PHONE_MSG));
+
+        // Valid international phone update updates countryCode, nationalNumber, and normalized E.164 phone
+        String usNational = "415555" + String.format("%04d", Math.abs((int) (stamp % 10000)));
+        mockMvc.perform(patch("/api/profiles/me")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phone\":\"" + usNational + "\",\"country\":\"US\",\"countryCode\":\"+1\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.phone").value("+1" + usNational));
+
+        UserAccountEntity updatedA = userAccountRepository.findByEmail(userAEmail).orElseThrow();
+        assertEquals("US", updatedA.getCountry());
+        assertEquals("+1", updatedA.getCountryCode());
+        assertEquals(usNational, updatedA.getNationalNumber());
+        assertEquals("+1" + usNational, updatedA.getPhoneNumber());
     }
 
     @Test

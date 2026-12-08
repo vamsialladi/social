@@ -668,7 +668,7 @@ class ConnectionGroupServiceTest {
     }
 
     @Test
-    void groupOwnerCanAddConnectionsAndTheirFollowers() {
+    void groupOwnerCanAddOnlyUsersWhoFollowThem() {
         ConnectionGroupRepository groups = mock(ConnectionGroupRepository.class);
         UserAccountRepository accounts = mock(UserAccountRepository.class);
         ConnectionService connections = mock(ConnectionService.class);
@@ -677,21 +677,19 @@ class ConnectionGroupServiceTest {
         group.setId(7L);
         group.setOwnerId("owner-id");
         group.setName("Film crew");
-        group.setMemberProfileIds(List.of("existing-member", "connected-id"));
+        group.setMemberProfileIds(List.of("existing-member", "follower-id"));
         when(accounts.findByEmail("owner@example.com")).thenReturn(Optional.of(owner));
         when(groups.findByIdAndOwnerId(7L, "owner-id")).thenReturn(Optional.of(group));
-        when(connections.getConnectedProfiles("owner@example.com")).thenReturn(List.of(
-                Map.of("userId", "connected-id", "email", "connected@example.com")));
         when(connections.getFollowers("owner@example.com")).thenReturn(List.of(
                 Map.of("userId", "follower-id", "email", "follower@example.com")));
         when(groups.save(any(ConnectionGroupEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Map<String, Object> updated = service(groups, accounts, connections)
-                .addMembers("owner@example.com", 7L, List.of("connected@example.com", "follower-id"));
+                .addMembers("owner@example.com", 7L, List.of("follower@example.com"));
 
         assertEquals(List.of("existing-member"), updated.get("memberProfileIds"));
-        assertEquals(List.of("connected-id", "follower-id"), updated.get("followerUserIds"));
-        assertEquals(2, updated.get("followerCount"));
+        assertEquals(List.of("follower-id"), updated.get("followerUserIds"));
+        assertEquals(1, updated.get("followerCount"));
         verify(groups).save(group);
     }
 
@@ -711,7 +709,7 @@ class ConnectionGroupServiceTest {
     }
 
     @Test
-    void groupOwnerCannotAddSomeoneWhoIsNeitherAConnectionNorAFollower() {
+    void groupOwnerCannotAddConnectionWhoDoesNotFollowThemOrUnrelatedUser() {
         ConnectionGroupRepository groups = mock(ConnectionGroupRepository.class);
         UserAccountRepository accounts = mock(UserAccountRepository.class);
         ConnectionService connections = mock(ConnectionService.class);
@@ -722,8 +720,15 @@ class ConnectionGroupServiceTest {
         group.setName("Film crew");
         when(accounts.findByEmail("owner@example.com")).thenReturn(Optional.of(owner));
         when(groups.findByIdAndOwnerId(7L, "owner-id")).thenReturn(Optional.of(group));
-        when(connections.getConnectedProfiles("owner@example.com")).thenReturn(List.of());
+        when(connections.getConnectedProfiles("owner@example.com")).thenReturn(List.of(
+                Map.of("userId", "connected-only-id", "email", "connected@example.com")));
         when(connections.getFollowers("owner@example.com")).thenReturn(List.of());
+
+        BadRequestException connectionError = assertThrows(
+                BadRequestException.class,
+                () -> service(groups, accounts, connections)
+                        .addMembers("owner@example.com", 7L, List.of("connected@example.com")));
+        assertEquals("You can add only users who follow you to this group.", connectionError.getMessage());
 
         assertThrows(
                 BadRequestException.class,
@@ -1361,6 +1366,48 @@ class ConnectionGroupServiceTest {
                 org.mockito.ArgumentMatchers.eq("Subscription request rejected"),
                 org.mockito.ArgumentMatchers.contains("Page Member"),
                 org.mockito.ArgumentMatchers.eq("connection_page_subscription_rejected"));
+    }
+
+    @Test
+    void getGroupPostsReturnsEmptyNonErrorPayloadAfterGroupDeletion() {
+        ConnectionGroupRepository groups = mock(ConnectionGroupRepository.class);
+        UserAccountRepository accounts = mock(UserAccountRepository.class);
+        ConnectionService connections = mock(ConnectionService.class);
+        UserAccountEntity owner = account(1L, "owner@example.com", "owner-id");
+        when(accounts.findByEmail("owner@example.com")).thenReturn(Optional.of(owner));
+        when(groups.findById(77L)).thenReturn(Optional.empty());
+
+        ConnectionGroupService service = service(groups, accounts, connections);
+        Map<String, Object> result = service.getGroupPosts("owner@example.com", 77L);
+
+        assertEquals(false, result.get("canViewAll"));
+        assertEquals(List.of(), result.get("posts"));
+        assertEquals(null, result.get("preview"));
+        assertEquals(true, result.get("deleted"));
+    }
+
+    @Test
+    void deleteGroupMatchesAlternateIdentityAliasAndRejectsOtherUsers() {
+        ConnectionGroupRepository groups = mock(ConnectionGroupRepository.class);
+        UserAccountRepository accounts = mock(UserAccountRepository.class);
+        ConnectionService connections = mock(ConnectionService.class);
+        UserAccountEntity owner = account(1L, "Owner@Example.com", "owner-id");
+        ConnectionGroupEntity group = new ConnectionGroupEntity();
+        group.setId(88L);
+        group.setOwnerId("owner@example.com");
+
+        when(accounts.findByEmail("Owner@Example.com")).thenReturn(Optional.of(owner));
+        when(groups.findByIdAndOwnerId(88L, "owner-id")).thenReturn(Optional.empty());
+        when(groups.findById(88L)).thenReturn(Optional.of(group));
+
+        ConnectionGroupService service = service(groups, accounts, connections);
+        service.deleteGroup("Owner@Example.com", 88L);
+
+        verify(groups).delete(group);
+
+        UserAccountEntity other = account(2L, "other@example.com", "other-id");
+        when(accounts.findByEmail("other@example.com")).thenReturn(Optional.of(other));
+        assertThrows(BadRequestException.class, () -> service.deleteGroup("other@example.com", 88L));
     }
 
     private static UserAccountEntity account(Long id, String email, String publicUserId) {

@@ -19,6 +19,9 @@ import {
 } from 'lucide-react'
 import './AdminPage.css'
 
+const adminDemoEmail = import.meta.env.VITE_ADMIN_DEMO_EMAIL || 'truehunt@gmail.com'
+const adminDemoPassword = import.meta.env.VITE_ADMIN_DEMO_PASSWORD || 'truehunt@2026'
+
 const adminSections = [
   { id: 'overview', label: 'Overview', Icon: LayoutDashboard },
   { id: 'investors', label: 'Investor requests', Icon: ShieldCheck },
@@ -336,6 +339,13 @@ export default function AdminPage() {
     setPassword('')
   }
 
+  function handleAutoFill() {
+    setEmail(adminDemoEmail)
+    setPassword(adminDemoPassword)
+    setIsPasswordVisible(false)
+    setLoginError('')
+  }
+
   if (!adminUser) {
     return (
       <main className="admin-login-page">
@@ -378,6 +388,9 @@ export default function AdminPage() {
               </button>
             </div>
             {loginError && <p className="admin-error" role="alert">{loginError}</p>}
+            <button type="button" className="admin-auto-fill-button" onClick={handleAutoFill}>
+              Auto-fill admin credentials
+            </button>
             <button type="submit" disabled={isSigningIn}>
               {isSigningIn ? 'Signing in…' : 'Sign in'}
             </button>

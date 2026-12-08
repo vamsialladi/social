@@ -5,6 +5,13 @@ import TrueHuntLogo from '../components/common/TrueHuntLogo';
 import AuthPageLayout, { RoleSelectionCards } from '../components/common/AuthPageLayout';
 import PasswordField from '../components/common/PasswordField';
 import { getPasswordValidationMessage, isPasswordValid } from '../components/common/passwordValidation';
+import {
+  SUPPORTED_COUNTRIES,
+  getEmailValidationError,
+  normalizeEmail,
+  normalizePhoneInput,
+  validatePhoneInput,
+} from '../components/common/contactValidation';
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
 import { EXPERIENCE_OPTIONS, REGISTRATION_CRAFTS, SUB_CRAFTS_BY_PRIMARY_CRAFT } from '../services/mockData';
@@ -12,55 +19,6 @@ import { api } from '../services/api';
 import { getProfileStorageKey } from '../services/profileStorage';
 
 const SORTED_REGISTRATION_CRAFTS = [...REGISTRATION_CRAFTS].sort((first, second) => first.localeCompare(second));
-
-const SUPPORTED_COUNTRIES = [
-  { code: 'IN',  dialCode: '+91', digits: 10, pattern: '^[6-9]\\d{9}$', placeholder: 'Enter 10-digit mobile number' },
-  { code: 'US',  dialCode: '+1', digits: 10, pattern: '^[2-9]\\d{9}$', placeholder: 'Enter 10-digit mobile number' },
-  { code: 'GB',  dialCode: '+44', digits: 10, pattern: '^7\\d{9}$', placeholder: 'Enter 10-digit mobile number' },
-  { code: 'CA',  dialCode: '+1', digits: 10, pattern: '^[2-9]\\d{9}$', placeholder: 'Enter 10-digit mobile number' },
-  { code: 'AU',  dialCode: '+61', digits: 9, pattern: '^4\\d{8}$', placeholder: 'Enter 9-digit mobile number' },
-  { code: 'AE',  dialCode: '+971', digits: 9, pattern: '^5\\d{8}$', placeholder: 'Enter 9-digit mobile number' },
-  { code: 'DE',  dialCode: '+49', digits: 10, pattern: '^1[5-7]\\d{8,9}$', placeholder: 'Enter mobile number' },
-  { code: 'SG', name: 'Singapore', dialCode: '+65', digits: 8, pattern: '^[89]\\d{7}$', placeholder: 'Enter 8-digit mobile number' },
-];
-
-const normalizePhoneInput = (value = '') => String(value).trim();
-
-const normalizeEmail = (value = '') => String(value).trim().toLowerCase();
-
-const getEmailValidationError = (value = '') => {
-  const trimmed = String(value).trim();
-  if (!trimmed) {
-    return 'Email address is required.';
-  }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-    return 'Please enter a valid email address.';
-  }
-  return '';
-};
-
-const validatePhoneInput = (value = '', countryObj = SUPPORTED_COUNTRIES[0]) => {
-  const normalized = normalizePhoneInput(value);
-  if (!normalized) {
-    return 'Phone number is required.';
-  }
-  if (!countryObj) {
-    return 'Please select a valid country.';
-  }
-  if (/[a-zA-Z]/.test(normalized)) {
-    return 'Phone number must contain digits only.';
-  }
-  if (/[^0-9]/.test(normalized)) {
-    return 'Phone number must contain digits only.';
-  }
-  if (countryObj.digits && normalized.length !== countryObj.digits) {
-    return 'Please enter the correct number of digits for the selected country.';
-  }
-  if (countryObj.pattern && !new RegExp(countryObj.pattern).test(normalized)) {
-    return 'Please enter a valid mobile number for the selected country.';
-  }
-  return '';
-};
 
 const generateCaptchaCode = (previousCode = '') => {
   const characters = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
@@ -166,6 +124,7 @@ export default function JoinNowPage() {
 
   const selectedCountry = SUPPORTED_COUNTRIES.find((c) => c.code === selectedCountryCode) || SUPPORTED_COUNTRIES[0];
   const isPhoneValid = !validatePhoneInput(phoneNumber, selectedCountry);
+  const isEmailFieldValid = !getEmailValidationError(email);
 
   useEffect(() => {
     if (resendCooldown <= 0) return undefined;
@@ -322,7 +281,9 @@ export default function JoinNowPage() {
             name: fullName,
             phone: normalizedPhone,
             professionalPhone: '',
-            email: email.trim(),
+            email: normalizedEmail,
+            country: selectedCountry.code,
+            countryCode: selectedCountry.dialCode,
             experience: experienceYears || '',
             address: 'Hyderabad, India',
             languages: [],
@@ -609,8 +570,9 @@ export default function JoinNowPage() {
               className={`form-control${emailError ? ' is-invalid' : ''}`}
               value={email}
               onChange={(e) => {
-                setEmail(e.target.value);
-                setEmailError('');
+                const nextEmail = e.target.value;
+                setEmail(nextEmail);
+                setEmailError(nextEmail ? getEmailValidationError(nextEmail) : '');
                 if (errorMsg) {
                   setErrorMsg('');
                 }
@@ -677,7 +639,8 @@ export default function JoinNowPage() {
                   className={`form-control${phoneError ? ' is-invalid' : ''}`}
                   value={phoneNumber}
                   onChange={(e) => {
-                    const nextPhone = e.target.value.replace(/\D/g, '').slice(0, selectedCountry.digits);
+                    const maxDigits = selectedCountry.maxDigits ?? selectedCountry.digits;
+                    const nextPhone = e.target.value.replace(/\D/g, '').slice(0, maxDigits);
                     setPhoneNumber(nextPhone);
                     setPhoneOtp('');
                     setOtpRequested(false);
@@ -1116,7 +1079,7 @@ export default function JoinNowPage() {
           <button 
             type="submit"
             id="join-now-submit-btn"
-            disabled={loading || !isPasswordSectionValid || !agreeTerms}
+            disabled={loading || !firstName.trim() || !lastName.trim() || !isEmailFieldValid || !isPhoneValid || !isPasswordSectionValid || !agreeTerms}
             className="btn btn-maroon btn-lg"
             style={{ width: '100%', fontSize: '16px', fontWeight: 700 }}
           >

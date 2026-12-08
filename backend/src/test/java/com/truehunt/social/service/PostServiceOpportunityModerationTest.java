@@ -456,4 +456,153 @@ class PostServiceOpportunityModerationTest {
 
         verify(postRepository, never()).delete(any(PostEntity.class));
     }
+
+    @Test
+    void returnsApplicationDetailsWhenApplicantProfileIsMissing() {
+        PostEntity opportunity = new PostEntity();
+        opportunity.setId(43L);
+        opportunity.setAuthorId("owner@example.com");
+        opportunity.setType("opportunity");
+
+        OpportunityApplicationEntity application =
+                new OpportunityApplicationEntity(43L, "aaaa@gmail.com");
+        application.setId(15L);
+        application.setNote("{\"fullName\":\"Aaaa Model\",\"profilePhotoUrl\":\"/uploads/model.jpg\",\"experienceLevel\":\"2 Years\",\"currentLocation\":\"Mumbai\"}");
+
+        when(postRepository.findById(43L)).thenReturn(Optional.of(opportunity));
+        when(opportunityApplicationRepository.findAllByPostIdOrderByAppliedAtDesc(43L))
+                .thenReturn(List.of(application));
+        when(profileService.findCurrentProfile("aaaa@gmail.com"))
+                .thenThrow(new com.truehunt.social.exception.ResourceNotFoundException("Profile", "id", "aaaa@gmail.com"));
+
+        List<Map<String, Object>> applications =
+                postService.getOpportunityApplications("43", "owner@example.com");
+
+        assertEquals(1, applications.size());
+        assertEquals("aaaa@gmail.com", applications.get(0).get("applicantId"));
+        assertEquals("Aaaa Model", applications.get(0).get("applicantName"));
+        assertEquals("/uploads/model.jpg", applications.get(0).get("profileImageUrl"));
+        assertEquals("2 Years", applications.get(0).get("experience"));
+        assertEquals(
+                "Mumbai",
+                ((Map<?, ?>) applications.get(0).get("applicationDetails")).get("currentLocation")
+        );
+    }
+
+    @Test
+    void rejectsEmptyOrInvalidModellingContactEmailAndMobileOnCreateAndUpdate() {
+        CreatePostRequest missingEmailRequest = new CreatePostRequest();
+        missingEmailRequest.setType("opportunity");
+        missingEmailRequest.setTitle("Modelling Requirement");
+        missingEmailRequest.setContent("Runway shoot");
+        missingEmailRequest.setOpportunityDetails(Map.of(
+                "modellingCategory", "Fashion",
+                "contactEmail", "",
+                "contactMobile", "9876543210"
+        ));
+
+        com.truehunt.social.exception.BadRequestException missingEmailEx = assertThrows(
+                com.truehunt.social.exception.BadRequestException.class,
+                () -> postService.createPost(missingEmailRequest, "owner@example.com")
+        );
+        assertEquals("Contact email is required.", missingEmailEx.getMessage());
+
+        CreatePostRequest missingMobileRequest = new CreatePostRequest();
+        missingMobileRequest.setType("opportunity");
+        missingMobileRequest.setTitle("Modelling Requirement");
+        missingMobileRequest.setContent("Runway shoot");
+        missingMobileRequest.setOpportunityDetails(Map.of(
+                "modellingCategory", "Fashion",
+                "contactEmail", "casting@example.com",
+                "contactMobile", ""
+        ));
+
+        com.truehunt.social.exception.BadRequestException missingMobileEx = assertThrows(
+                com.truehunt.social.exception.BadRequestException.class,
+                () -> postService.createPost(missingMobileRequest, "owner@example.com")
+        );
+        assertEquals("Contact mobile number is required.", missingMobileEx.getMessage());
+
+        CreatePostRequest invalidEmailRequest = new CreatePostRequest();
+        invalidEmailRequest.setType("opportunity");
+        invalidEmailRequest.setTitle("Modelling Requirement");
+        invalidEmailRequest.setContent("Runway shoot");
+        invalidEmailRequest.setOpportunityDetails(Map.of(
+                "modellingCategory", "Fashion",
+                "contactEmail", "invalid-email",
+                "contactMobile", "9876543210"
+        ));
+
+        com.truehunt.social.exception.BadRequestException emailEx = assertThrows(
+                com.truehunt.social.exception.BadRequestException.class,
+                () -> postService.createPost(invalidEmailRequest, "owner@example.com")
+        );
+        assertEquals("Enter a valid contact email address.", emailEx.getMessage());
+
+        CreatePostRequest invalidMobileRequest = new CreatePostRequest();
+        invalidMobileRequest.setType("opportunity");
+        invalidMobileRequest.setTitle("Modelling Requirement");
+        invalidMobileRequest.setContent("Runway shoot");
+        invalidMobileRequest.setOpportunityDetails(Map.of(
+                "modellingCategory", "Fashion",
+                "contactEmail", "casting@example.com",
+                "contactMobile", "12345"
+        ));
+
+        assertThrows(
+                com.truehunt.social.exception.BadRequestException.class,
+                () -> postService.createPost(invalidMobileRequest, "owner@example.com")
+        );
+
+        PostEntity existing = new PostEntity();
+        existing.setId(55L);
+        existing.setAuthorId(ownerProfile.getUserId());
+        existing.setType("opportunity");
+        when(postRepository.findById(55L)).thenReturn(Optional.of(existing));
+
+        CreatePostRequest invalidLettersMobile = new CreatePostRequest();
+        invalidLettersMobile.setType("opportunity");
+        invalidLettersMobile.setTitle("Modelling Requirement");
+        invalidLettersMobile.setContent("Runway shoot");
+        invalidLettersMobile.setOpportunityDetails(Map.of(
+                "modellingCategory", "Fashion",
+                "contactEmail", "casting@example.com",
+                "contactMobile", "98765abc10"
+        ));
+
+        assertThrows(
+                com.truehunt.social.exception.BadRequestException.class,
+                () -> postService.updatePost("55", invalidLettersMobile, "owner@example.com")
+        );
+        verify(postRepository, never()).save(any(PostEntity.class));
+    }
+
+    @Test
+    void acceptsValidModellingContactEmailAndMobile() {
+        CreatePostRequest validRequest = new CreatePostRequest();
+        validRequest.setType("opportunity");
+        validRequest.setTitle("Modelling Requirement");
+        validRequest.setContent("Commercial shoot");
+        validRequest.setOpportunityDetails(Map.of(
+                "modellingCategory", "Commercial",
+                "contactEmail", "casting@studio.com",
+                "contactMobile", "+91 98765 43210"
+        ));
+
+        Map<String, Object> created = postService.createPost(validRequest, "owner@example.com");
+        assertEquals("casting@studio.com", ((Map<?, ?>) created.get("opportunityDetails")).get("contactEmail"));
+
+        CreatePostRequest intlValidRequest = new CreatePostRequest();
+        intlValidRequest.setType("opportunity");
+        intlValidRequest.setTitle("Modelling Requirement");
+        intlValidRequest.setContent("US shoot");
+        intlValidRequest.setOpportunityDetails(Map.of(
+                "modellingCategory", "Print",
+                "contactEmail", "intl@studio.com",
+                "contactMobile", "+14155552671"
+        ));
+
+        Map<String, Object> intlCreated = postService.createPost(intlValidRequest, "owner@example.com");
+        assertEquals("+14155552671", ((Map<?, ?>) intlCreated.get("opportunityDetails")).get("contactMobile"));
+    }
 }

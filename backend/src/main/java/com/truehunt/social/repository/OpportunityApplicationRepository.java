@@ -24,6 +24,7 @@ public interface OpportunityApplicationRepository extends JpaRepository<Opportun
             @Param("postId") Long postId
     );
     List<OpportunityApplicationEntity> findAllByPostIdOrderByAppliedAtDesc(Long postId);
+    Optional<OpportunityApplicationEntity> findFirstByApplicantIdentityIgnoreCaseOrderByAppliedAtDesc(String applicantIdentity);
     long countByPostId(Long postId);
     void deleteAllByPostIdIn(Collection<Long> postIds);
     void deleteAllByApplicantIdentityIn(Collection<String> applicantIdentities);

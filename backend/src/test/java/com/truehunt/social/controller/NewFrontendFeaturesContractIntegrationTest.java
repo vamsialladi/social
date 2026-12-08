@@ -1837,4 +1837,308 @@ class NewFrontendFeaturesContractIntegrationTest {
         }
         assertEquals("active", status3);
     }
+
+    @Test
+    void videoAndPostAudienceControlsPublicConnectionsOnlyAndPrivateVisibility() throws Exception {
+        long seed = System.nanoTime();
+        String authorEmail = "aud.author." + seed + "@truehunt.in";
+        String connEmail = "aud.conn." + seed + "@truehunt.in";
+        String strangerEmail = "aud.stranger." + seed + "@truehunt.in";
+
+        String authorToken = registerAndGetToken("Audience Author", authorEmail, "91444" + String.format("%05d", (seed % 80000) + 10000));
+        String connToken = registerAndGetToken("Audience Connection", connEmail, "91444" + String.format("%05d", ((seed + 1) % 80000) + 10000));
+        String strangerToken = registerAndGetToken("Audience Stranger", strangerEmail, "91444" + String.format("%05d", ((seed + 2) % 80000) + 10000));
+
+        String authorId = objectMapper.readTree(mockMvc.perform(get("/api/profiles/me")
+                        .header("Authorization", "Bearer " + authorToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data").path("userId").asText();
+        String connId = objectMapper.readTree(mockMvc.perform(get("/api/profiles/me")
+                        .header("Authorization", "Bearer " + connToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data").path("userId").asText();
+
+        // Connect Author and Connection B (uses mixed-case publicUserId like thsc...)
+        mockMvc.perform(post("/api/connections/request")
+                        .header("Authorization", "Bearer " + authorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"profileId\":\"" + connId + "\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/connections/accept")
+                        .header("Authorization", "Bearer " + connToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"profileId\":\"" + authorId + "\"}"))
+                .andExpect(status().isOk());
+
+        // Author publishes 3 video posts: public, connections, private
+        String publicId = objectMapper.readTree(mockMvc.perform(post("/api/posts")
+                        .header("Authorization", "Bearer " + authorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"Public reel clip\",\"type\":\"post\",\"audience\":\"public\",\"media\":{\"url\":\"/uploads/public.mp4\",\"kind\":\"video\"}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.audience").value("public"))
+                .andReturn().getResponse().getContentAsString()).path("data").path("id").asText();
+
+        String connPostId = objectMapper.readTree(mockMvc.perform(post("/api/posts")
+                        .header("Authorization", "Bearer " + authorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"Connections only reel clip\",\"type\":\"post\",\"audience\":\"connections\",\"media\":{\"url\":\"/uploads/conn.mp4\",\"kind\":\"video\"}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.audience").value("connections"))
+                .andReturn().getResponse().getContentAsString()).path("data").path("id").asText();
+
+        String privPostId = objectMapper.readTree(mockMvc.perform(post("/api/posts")
+                        .header("Authorization", "Bearer " + authorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"Private personal reel clip\",\"type\":\"post\",\"audience\":\"private\",\"media\":{\"url\":\"/uploads/priv.mp4\",\"kind\":\"video\"}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.audience").value("private"))
+                .andReturn().getResponse().getContentAsString()).path("data").path("id").asText();
+
+        // 1. Author sees all 3 posts
+        String authorFeed = mockMvc.perform(get("/api/posts")
+                        .header("Authorization", "Bearer " + authorToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(authorFeed.contains("Public reel clip"));
+        assertTrue(authorFeed.contains("Connections only reel clip"));
+        assertTrue(authorFeed.contains("Private personal reel clip"));
+
+        // 2. Connection B sees Public and Connections-only, NOT Private
+        String connFeed = mockMvc.perform(get("/api/posts")
+                        .header("Authorization", "Bearer " + connToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(connFeed.contains("Public reel clip"));
+        assertTrue(connFeed.contains("Connections only reel clip"));
+        assertFalse(connFeed.contains("Private personal reel clip"));
+
+        // Direct GET /api/posts/{id} for Connection B
+        mockMvc.perform(get("/api/posts/" + publicId).header("Authorization", "Bearer " + connToken)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/posts/" + connPostId).header("Authorization", "Bearer " + connToken)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/posts/" + privPostId).header("Authorization", "Bearer " + connToken)).andExpect(status().isNotFound());
+
+        // Profile & Talent views for Connection B also enforce audience
+        String connProfileView = mockMvc.perform(get("/api/profiles/" + authorId)
+                        .header("Authorization", "Bearer " + connToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(connProfileView.contains("Public reel clip"));
+        assertTrue(connProfileView.contains("Connections only reel clip"));
+        assertFalse(connProfileView.contains("Private personal reel clip"));
+
+        String connTalentView = mockMvc.perform(get("/api/talents/" + authorId)
+                        .header("Authorization", "Bearer " + connToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(connTalentView.contains("Public reel clip"));
+        assertTrue(connTalentView.contains("Connections only reel clip"));
+        assertFalse(connTalentView.contains("Private personal reel clip"));
+
+        // Private post did NOT notify connection
+        String connNotifs = mockMvc.perform(get("/api/notifications")
+                        .header("Authorization", "Bearer " + connToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertFalse(connNotifs.contains("Private personal reel clip"));
+
+        // 3. Stranger C sees ONLY Public (neither Connections-only nor Private)
+        String strangerFeed = mockMvc.perform(get("/api/posts")
+                        .header("Authorization", "Bearer " + strangerToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(strangerFeed.contains("Public reel clip"));
+        assertFalse(strangerFeed.contains("Connections only reel clip"));
+        assertFalse(strangerFeed.contains("Private personal reel clip"));
+
+        mockMvc.perform(get("/api/posts/" + connPostId).header("Authorization", "Bearer " + strangerToken)).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/posts/" + privPostId).header("Authorization", "Bearer " + strangerToken)).andExpect(status().isNotFound());
+
+        String strangerProfileView = mockMvc.perform(get("/api/profiles/" + authorId)
+                        .header("Authorization", "Bearer " + strangerToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(strangerProfileView.contains("Public reel clip"));
+        assertFalse(strangerProfileView.contains("Connections only reel clip"));
+        assertFalse(strangerProfileView.contains("Private personal reel clip"));
+
+        String strangerTalentView = mockMvc.perform(get("/api/talents/" + authorId)
+                        .header("Authorization", "Bearer " + strangerToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(strangerTalentView.contains("Public reel clip"));
+        assertFalse(strangerTalentView.contains("Connections only reel clip"));
+        assertFalse(strangerTalentView.contains("Private personal reel clip"));
+
+        // 4. Anonymous viewer sees ONLY Public
+        String anonFeed = mockMvc.perform(get("/api/posts"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(anonFeed.contains("Public reel clip"));
+        assertFalse(anonFeed.contains("Connections only reel clip"));
+        assertFalse(anonFeed.contains("Private personal reel clip"));
+
+        // 5. Updating connections-only video post to private hides it from Connection B; updating to public shows it to Stranger C
+        mockMvc.perform(patch("/api/posts/" + connPostId)
+                        .header("Authorization", "Bearer " + authorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"audience\":\"private\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.audience").value("private"));
+        assertFalse(mockMvc.perform(get("/api/posts").header("Authorization", "Bearer " + connToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()
+                .contains("Connections only reel clip"));
+
+        mockMvc.perform(patch("/api/posts/" + connPostId)
+                        .header("Authorization", "Bearer " + authorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"audience\":\"public\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.audience").value("public"));
+        assertTrue(mockMvc.perform(get("/api/posts").header("Authorization", "Bearer " + strangerToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()
+                .contains("Connections only reel clip"));
+    }
+
+    @Test
+    void followingAnotherUserAppearsInMainUsersFollowersAndDoesNotLeakFollowingState() throws Exception {
+        long seed = System.nanoTime();
+        String mainEmail = "follow.main." + seed + "@truehunt.in";
+        String followerEmail = "follow.sub." + seed + "@truehunt.in";
+        String connectedFollowerEmail = "follow.conn." + seed + "@truehunt.in";
+
+        String mainToken = registerAndGetToken("Main Creator", mainEmail, "91555" + String.format("%05d", (seed % 80000) + 10000));
+        String followerToken = registerAndGetToken("Fan User", followerEmail, "91555" + String.format("%05d", ((seed + 1) % 80000) + 10000));
+        String connectedFollowerToken = registerAndGetToken("Connected Fan", connectedFollowerEmail, "91555" + String.format("%05d", ((seed + 2) % 80000) + 10000));
+
+        String mainPublicId = objectMapper.readTree(mockMvc.perform(get("/api/profiles/me")
+                        .header("Authorization", "Bearer " + mainToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data").path("userId").asText();
+        String followerPublicId = objectMapper.readTree(mockMvc.perform(get("/api/profiles/me")
+                        .header("Authorization", "Bearer " + followerToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data").path("userId").asText();
+        String connectedFollowerPublicId = objectMapper.readTree(mockMvc.perform(get("/api/profiles/me")
+                        .header("Authorization", "Bearer " + connectedFollowerToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data").path("userId").asText();
+
+        // 1. Fan User follows Main Creator using Main Creator's email (alias)
+        mockMvc.perform(post("/api/connections/follow")
+                        .header("Authorization", "Bearer " + followerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"profileId\":\"" + mainEmail + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.isFollowing").value(true));
+
+        // 2. Main Creator connects with Connected Fan first, then Connected Fan follows Main Creator by publicUserId
+        mockMvc.perform(post("/api/connections/request")
+                        .header("Authorization", "Bearer " + mainToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"profileId\":\"" + connectedFollowerPublicId + "\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/connections/accept")
+                        .header("Authorization", "Bearer " + connectedFollowerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"profileId\":\"" + mainPublicId + "\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/connections/follow")
+                        .header("Authorization", "Bearer " + connectedFollowerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"profileId\":\"" + mainPublicId + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.isFollowing").value(true));
+
+        // 3. Main Creator opens Following & followers (/api/connections/followers): both followers MUST appear
+        String followersRes = mockMvc.perform(get("/api/connections/followers")
+                        .header("Authorization", "Bearer " + mainToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        var followersData = objectMapper.readTree(followersRes).path("data");
+        assertEquals(2, followersData.size());
+
+        java.util.Map<String, com.fasterxml.jackson.databind.JsonNode> byUserId = new java.util.HashMap<>();
+        for (var node : followersData) {
+            byUserId.put(node.path("userId").asText(), node);
+        }
+        assertTrue(byUserId.containsKey(followerPublicId));
+        assertTrue(byUserId.get(followerPublicId).path("isFollower").asBoolean());
+        assertFalse(byUserId.get(followerPublicId).path("isFollowing").asBoolean());
+        assertFalse(byUserId.get(followerPublicId).path("isConnected").asBoolean());
+
+        assertTrue(byUserId.containsKey(connectedFollowerPublicId));
+        assertTrue(byUserId.get(connectedFollowerPublicId).path("isFollower").asBoolean());
+        assertFalse(byUserId.get(connectedFollowerPublicId).path("isFollowing").asBoolean());
+        assertTrue(byUserId.get(connectedFollowerPublicId).path("isConnected").asBoolean());
+
+        // 4. Main Creator's suggestions and connected profiles must NOT leak Fan User's incoming follow as Main Creator following Fan User
+        String suggestionsRes = mockMvc.perform(get("/api/connections/suggestions")
+                        .header("Authorization", "Bearer " + mainToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        for (var node : objectMapper.readTree(suggestionsRes).path("data")) {
+            if (followerPublicId.equals(node.path("userId").asText())) {
+                assertFalse(node.path("isFollowing").asBoolean());
+            }
+        }
+        String connectedRes = mockMvc.perform(get("/api/connections")
+                        .header("Authorization", "Bearer " + mainToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        for (var node : objectMapper.readTree(connectedRes).path("data")) {
+            if (connectedFollowerPublicId.equals(node.path("userId").asText())) {
+                assertFalse(node.path("isFollowing").asBoolean(),
+                        "Incoming follow from connected user must not mark viewer as following them");
+            }
+        }
+
+        // 5. Main Creator follows Fan User back; followers endpoint now reflects isFollowing=true for Fan User
+        mockMvc.perform(post("/api/connections/follow")
+                        .header("Authorization", "Bearer " + mainToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"profileId\":\"" + followerPublicId + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.isFollowing").value(true));
+
+        String afterFollowBackRes = mockMvc.perform(get("/api/connections/followers")
+                        .header("Authorization", "Bearer " + mainToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        for (var node : objectMapper.readTree(afterFollowBackRes).path("data")) {
+            if (followerPublicId.equals(node.path("userId").asText())) {
+                assertTrue(node.path("isFollowing").asBoolean());
+            }
+        }
+
+        // 6. Main Creator creates a group "Boss": Connected Fan (connected + follows Main Creator) can be added,
+        //    whereas a connection who does NOT follow Main Creator cannot be added.
+        String groupRes = mockMvc.perform(post("/api/connections/groups")
+                        .header("Authorization", "Bearer " + mainToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Boss\",\"memberProfileIds\":[]}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String groupId = objectMapper.readTree(groupRes).path("data").path("id").asText();
+
+        mockMvc.perform(post("/api/connections/groups/" + groupId + "/members")
+                        .header("Authorization", "Bearer " + mainToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"memberProfileIds\":[\"" + connectedFollowerPublicId + "\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.followerCount").value(1));
+
+        String nonFollowerEmail = "follow.nonfan." + seed + "@truehunt.in";
+        String nonFollowerToken = registerAndGetToken("Connection Only", nonFollowerEmail, "91555" + String.format("%05d", ((seed + 3) % 80000) + 10000));
+        String nonFollowerPublicId = objectMapper.readTree(mockMvc.perform(get("/api/profiles/me")
+                        .header("Authorization", "Bearer " + nonFollowerToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data").path("userId").asText();
+
+        mockMvc.perform(post("/api/connections/request")
+                        .header("Authorization", "Bearer " + mainToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"profileId\":\"" + nonFollowerPublicId + "\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/connections/accept")
+                        .header("Authorization", "Bearer " + nonFollowerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"profileId\":\"" + mainPublicId + "\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/connections/groups/" + groupId + "/members")
+                        .header("Authorization", "Bearer " + mainToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"memberProfileIds\":[\"" + nonFollowerPublicId + "\"]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.message").value("You can add only users who follow you to this group."));
+    }
 }

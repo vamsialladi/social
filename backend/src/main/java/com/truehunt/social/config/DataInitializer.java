@@ -494,9 +494,19 @@ public class DataInitializer {
             if (!seenPhones.add(canonical)) {
                 account.setPhoneNumber(null);
                 userAccountRepository.save(account);
-            } else if (!canonical.equals(rawPhone)) {
-                account.setPhoneNumber(canonical);
-                userAccountRepository.save(account);
+            } else {
+                boolean updated = false;
+                if (!canonical.equals(rawPhone)) {
+                    account.setPhoneNumber(canonical);
+                    updated = true;
+                }
+                if (account.getNationalNumber() == null || account.getNationalNumber().isBlank()) {
+                    account.setNationalNumber(PhoneNumberPolicy.extractNationalNumber(canonical));
+                    updated = true;
+                }
+                if (updated) {
+                    userAccountRepository.save(account);
+                }
             }
         }
         userAccountRepository.flush();

@@ -4,9 +4,9 @@ import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.truehunt.social.validation.PasswordMatches;
 import com.truehunt.social.validation.PasswordPolicy;
+import com.truehunt.social.validation.ValidEmail;
 import com.truehunt.social.validation.ValidPassword;
 import com.truehunt.social.validation.ValidPhoneNumber;
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -20,7 +20,7 @@ public class RegisterRequest {
     private String fullName;
 
     @NotBlank(message = "Email is required.")
-    @Email(message = "Please enter a valid email address.")
+    @ValidEmail
     private String email;
 
     private String phone;

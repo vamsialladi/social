@@ -2,12 +2,15 @@ package com.truehunt.social.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.truehunt.social.validation.ValidEmail;
+import com.truehunt.social.validation.ValidPhoneNumber;
 
 import java.util.List;
 import java.util.Map;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @JsonIgnoreProperties(ignoreUnknown = true)
+@ValidPhoneNumber
 public class ProfileUpdateRequest {
     private String userId;
     private String name;
@@ -30,6 +33,9 @@ public class ProfileUpdateRequest {
     private String phone;
     private String phoneNumber;
     private String professionalPhone;
+    private String country;
+    private String countryCode;
+    @ValidEmail(required = false)
     private String email;
     private String dateOfBirth;
     private String experience;
@@ -231,12 +237,28 @@ public class ProfileUpdateRequest {
         this.professionalPhone = professionalPhone;
     }
 
+    public String getCountry() {
+        return country;
+    }
+
+    public void setCountry(String country) {
+        this.country = country;
+    }
+
+    public String getCountryCode() {
+        return countryCode;
+    }
+
+    public void setCountryCode(String countryCode) {
+        this.countryCode = countryCode;
+    }
+
     public String getEmail() {
         return email;
     }
 
     public void setEmail(String email) {
-        this.email = email;
+        this.email = email == null ? null : email.trim();
     }
 
     public String getDateOfBirth() {

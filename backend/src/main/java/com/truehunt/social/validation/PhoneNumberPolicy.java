@@ -6,6 +6,7 @@ import com.google.i18n.phonenumbers.PhoneNumberUtil.PhoneNumberFormat;
 import com.google.i18n.phonenumbers.PhoneNumberUtil.PhoneNumberType;
 import com.google.i18n.phonenumbers.PhoneNumberUtil.ValidationResult;
 import com.google.i18n.phonenumbers.Phonenumber.PhoneNumber;
+import com.truehunt.social.dto.ProfileUpdateRequest;
 import com.truehunt.social.dto.RegisterRequest;
 import com.truehunt.social.exception.BadRequestException;
 import jakarta.validation.ConstraintValidator;
@@ -47,6 +48,7 @@ public final class PhoneNumberPolicy {
         PhoneNumberUtil phoneUtil = PhoneNumberUtil.getInstance();
         Set<String> supportedRegions = phoneUtil.getSupportedRegions();
 
+        String resolvedFromCountry = null;
         if (country != null && !country.isBlank()) {
             String c = country.trim().toUpperCase(Locale.ROOT);
             if (c.startsWith("+") || c.matches("^\\d+$")) {
@@ -54,59 +56,74 @@ public final class PhoneNumberPolicy {
                     int code = Integer.parseInt(c.replace("+", ""));
                     String region = phoneUtil.getRegionCodeForCountryCode(code);
                     if (!"ZZ".equals(region) && !region.isEmpty()) {
-                        return region;
+                        resolvedFromCountry = region;
                     }
                 } catch (NumberFormatException ignored) {
                 }
-                return null;
-            }
-            if (c.length() == 2 && supportedRegions.contains(c)) {
-                return c;
-            }
-            // Common country name / alias mappings
-            if ("USA".equals(c) || "UNITED STATES".equals(c))
-                return "US";
-            if ("UK".equals(c) || "UNITED KINGDOM".equals(c))
-                return "GB";
-            if ("INDIA".equals(c))
-                return "IN";
-            if ("CANADA".equals(c))
-                return "CA";
-            if ("AUSTRALIA".equals(c))
-                return "AU";
-            if ("GERMANY".equals(c))
-                return "DE";
-            if ("UAE".equals(c) || "UNITED ARAB EMIRATES".equals(c))
-                return "AE";
-            if ("SINGAPORE".equals(c))
-                return "SG";
-
-            // Fallback: check locale display countries
-            for (String iso : Locale.getISOCountries()) {
-                Locale loc = new Locale("", iso);
-                if (loc.getDisplayCountry(Locale.ENGLISH).equalsIgnoreCase(c)
-                        || loc.getCountry().equalsIgnoreCase(c)) {
-                    if (supportedRegions.contains(iso)) {
-                        return iso;
+                if (resolvedFromCountry == null) {
+                    return null;
+                }
+            } else if (c.length() == 2 && supportedRegions.contains(c)) {
+                resolvedFromCountry = c;
+            } else if ("USA".equals(c) || "UNITED STATES".equals(c)) {
+                resolvedFromCountry = "US";
+            } else if ("UK".equals(c) || "UNITED KINGDOM".equals(c)) {
+                resolvedFromCountry = "GB";
+            } else if ("INDIA".equals(c)) {
+                resolvedFromCountry = "IN";
+            } else if ("CANADA".equals(c)) {
+                resolvedFromCountry = "CA";
+            } else if ("AUSTRALIA".equals(c)) {
+                resolvedFromCountry = "AU";
+            } else if ("GERMANY".equals(c)) {
+                resolvedFromCountry = "DE";
+            } else if ("UAE".equals(c) || "UNITED ARAB EMIRATES".equals(c)) {
+                resolvedFromCountry = "AE";
+            } else if ("SINGAPORE".equals(c)) {
+                resolvedFromCountry = "SG";
+            } else {
+                for (String iso : Locale.getISOCountries()) {
+                    Locale loc = new Locale("", iso);
+                    if ((loc.getDisplayCountry(Locale.ENGLISH).equalsIgnoreCase(c)
+                            || loc.getCountry().equalsIgnoreCase(c))
+                            && supportedRegions.contains(iso)) {
+                        resolvedFromCountry = iso;
+                        break;
                     }
                 }
+                if (resolvedFromCountry == null) {
+                    return null; // Invalid country explicitly specified
+                }
             }
-            return null; // Invalid country explicitly specified
         }
 
         if (countryCode != null && !countryCode.isBlank()) {
             String cleanCc = countryCode.trim().replace("+", "");
-            if (cleanCc.matches("^\\d+$")) {
-                try {
-                    int code = Integer.parseInt(cleanCc);
-                    String region = phoneUtil.getRegionCodeForCountryCode(code);
-                    if (!"ZZ".equals(region) && !region.isEmpty()) {
-                        return region;
-                    }
-                } catch (NumberFormatException ignored) {
-                }
+            if (!cleanCc.matches("^\\d{1,4}$")) {
+                return null;
             }
-            return null; // Invalid country calling code explicitly specified
+            int code;
+            try {
+                code = Integer.parseInt(cleanCc);
+            } catch (NumberFormatException ex) {
+                return null;
+            }
+            String regionForCode = phoneUtil.getRegionCodeForCountryCode(code);
+            if ("ZZ".equals(regionForCode) || regionForCode.isEmpty()) {
+                return null; // Invalid country calling code explicitly specified
+            }
+            if (resolvedFromCountry != null) {
+                int expectedCode = phoneUtil.getCountryCodeForRegion(resolvedFromCountry);
+                if (expectedCode != code) {
+                    return null; // Mismatched country and calling code
+                }
+                return resolvedFromCountry;
+            }
+            return regionForCode;
+        }
+
+        if (resolvedFromCountry != null) {
+            return resolvedFromCountry;
         }
 
         return DEFAULT_REGION;
@@ -408,6 +425,35 @@ public final class PhoneNumberPolicy {
                     return false;
                 }
                 return true;
+            }
+
+            if (value instanceof ProfileUpdateRequest req) {
+                String phone = req.getPhone() != null ? req.getPhone() : req.getPhoneNumber();
+                boolean valid = true;
+                if (phone != null) {
+                    String error = PhoneNumberPolicy.validate(phone, req.getCountry(), req.getCountryCode());
+                    if (error != null) {
+                        context.disableDefaultConstraintViolation();
+                        context.buildConstraintViolationWithTemplate(error)
+                                .addPropertyNode("phoneNumber")
+                                .addConstraintViolation();
+                        valid = false;
+                    }
+                }
+                String profPhone = req.getProfessionalPhone();
+                if (profPhone != null && !profPhone.isBlank()) {
+                    String error = PhoneNumberPolicy.validate(profPhone, req.getCountry(), req.getCountryCode());
+                    if (error != null) {
+                        if (valid) {
+                            context.disableDefaultConstraintViolation();
+                        }
+                        context.buildConstraintViolationWithTemplate(error)
+                                .addPropertyNode("professionalPhone")
+                                .addConstraintViolation();
+                        valid = false;
+                    }
+                }
+                return valid;
             }
 
             if (value instanceof String phoneStr) {

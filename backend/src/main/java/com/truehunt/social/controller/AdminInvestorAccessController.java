@@ -34,16 +34,16 @@ public class AdminInvestorAccessController {
     @PostMapping("/{id}/approve")
     public ResponseEntity<ApiResponse<Map<String, Object>>> approve(
             @PathVariable Long id,
-            @AuthenticationPrincipal UserDetails admin
-    ) {
-        return ResponseEntity.ok(ApiResponse.success(investorAccessService.review(id, "APPROVED", admin.getUsername())));
+            @AuthenticationPrincipal UserDetails admin) {
+        return ResponseEntity
+                .ok(ApiResponse.success(investorAccessService.review(id, "APPROVED", admin.getUsername())));
     }
 
     @PostMapping("/{id}/reject")
     public ResponseEntity<ApiResponse<Map<String, Object>>> reject(
             @PathVariable Long id,
-            @AuthenticationPrincipal UserDetails admin
-    ) {
-        return ResponseEntity.ok(ApiResponse.success(investorAccessService.review(id, "REJECTED", admin.getUsername())));
+            @AuthenticationPrincipal UserDetails admin) {
+        return ResponseEntity
+                .ok(ApiResponse.success(investorAccessService.review(id, "REJECTED", admin.getUsername())));
     }
 }
