@@ -7,6 +7,7 @@ com\truehunt\social\dto\ProjectDto.class
 com\truehunt\social\repository\InvestmentInterestRepository.class
 com\truehunt\social\dto\CreateConnectionGroupRequest.class
 com\truehunt\social\dto\DocumentDto.class
+com\truehunt\social\dto\MarketplaceListingRequest.class
 com\truehunt\social\service\ProtectProducerService$1.class
 com\truehunt\social\model\ConversationEntity$3.class
 com\truehunt\social\dto\TalentDto.class
@@ -38,6 +39,7 @@ com\truehunt\social\model\PostEntity.class
 com\truehunt\social\controller\SettingsController.class
 com\truehunt\social\model\OrganizationPageAnalyticsEventEntity.class
 com\truehunt\social\repository\InvestorAccessRequestRepository.class
+com\truehunt\social\repository\MarketplaceListingRepository.class
 com\truehunt\social\repository\CalendarEntryRepository.class
 com\truehunt\social\repository\ConnectionGroupPostActivityRepository.class
 com\truehunt\social\model\SavedPostEntity.class
@@ -108,6 +110,7 @@ com\truehunt\social\dto\SendMessageRequest.class
 com\truehunt\social\dto\OtpRequest.class
 com\truehunt\social\service\ConnectionGroupService$ResolvedOwner.class
 com\truehunt\social\model\UserAccountEntity.class
+com\truehunt\social\model\MarketplaceListingEntity.class
 com\truehunt\social\controller\ProfileController.class
 com\truehunt\social\repository\BirthdayNotificationDispatchRepository.class
 com\truehunt\social\model\ProfileEntity$8.class
@@ -118,6 +121,7 @@ com\truehunt\social\config\WebSocketConfig.class
 com\truehunt\social\repository\OrganizationPageSubscriptionRequestRepository.class
 com\truehunt\social\security\LoginRateLimiter.class
 com\truehunt\social\service\JobService.class
+com\truehunt\social\service\MarketplaceService.class
 com\truehunt\social\dto\JobApplicationRequest.class
 com\truehunt\social\service\ConversationService.class
 com\truehunt\social\repository\SupportTicketRepository.class
@@ -143,6 +147,7 @@ com\truehunt\social\service\ContentSafetyService.class
 com\truehunt\social\dto\ReferenceCheckRequest.class
 com\truehunt\social\model\UserProfileRelationshipEntity.class
 com\truehunt\social\controller\EntertainmentController.class
+com\truehunt\social\repository\MarketplaceInterestRepository.class
 com\truehunt\social\repository\UserProfileRelationshipRepository.class
 com\truehunt\social\model\ProfileEntity$3.class
 com\truehunt\social\service\ContentSafetyService$1.class
@@ -167,6 +172,7 @@ com\truehunt\social\repository\MessageRepository.class
 com\truehunt\social\model\CalendarEntryEntity.class
 com\truehunt\social\model\PasswordResetTokenEntity.class
 com\truehunt\social\dto\InvestmentInterestRequest.class
+com\truehunt\social\controller\MarketplaceController.class
 com\truehunt\social\security\JwtTokenProvider.class
 com\truehunt\social\repository\ProtectProjectRepository.class
 com\truehunt\social\security\CustomUserDetailsService.class
@@ -228,6 +234,7 @@ com\truehunt\social\model\MessageEntity.class
 com\truehunt\social\service\ProtectProducerService$7.class
 com\truehunt\social\dto\ApiResponse$ApiError.class
 com\truehunt\social\model\ConversationEntity.class
+com\truehunt\social\model\MarketplaceInterestEntity.class
 com\truehunt\social\repository\NetworkProfileRepository.class
 com\truehunt\social\service\InvestorAccessService.class
 com\truehunt\social\controller\ConversationController.class

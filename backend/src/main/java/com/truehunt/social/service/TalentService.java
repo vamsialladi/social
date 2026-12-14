@@ -177,6 +177,9 @@ public class TalentService {
                     dto.setBio(bio);
                     dto.setSkills(p.getTalents());
                     dto.setVerified(true);
+                    boolean isSearchVisible = settingsService == null || (settingsService.isSearchVisibilityEnabled(uid)
+                            && (p.getEmail() == null || p.getEmail().isBlank() || settingsService.isSearchVisibilityEnabled(p.getEmail())));
+                    dto.setSearchVisibility(isSearchVisible);
 
                     // Map experiences
                     if (p.getExperiences() != null) {
@@ -291,6 +294,8 @@ public class TalentService {
         copy.setAvailability(src.getAvailability());
         copy.setVerified(src.getVerified());
         copy.setConnectionsCount(src.getConnectionsCount());
+        copy.setConnectionsVisible(src.getConnectionsVisible());
+        copy.setSearchVisibility(src.getSearchVisibility());
         copy.setFollowersCount(src.getFollowersCount());
         copy.setHeadline(src.getHeadline());
         copy.setCompany(src.getCompany());

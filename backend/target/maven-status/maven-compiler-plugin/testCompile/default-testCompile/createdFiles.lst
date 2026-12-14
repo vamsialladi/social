@@ -32,9 +32,11 @@ com\truehunt\social\controller\CastingAnonymousListIntegrationTest.class
 com\truehunt\social\config\WebSocketConfigMessagingSecurityTest.class
 com\truehunt\social\service\PostServiceReportTest.class
 com\truehunt\social\controller\NewFrontendFeaturesContractIntegrationTest.class
+com\truehunt\social\controller\FrontendBackendAlignmentIntegrationTest.class
 com\truehunt\social\service\MarketplaceServiceTest.class
 com\truehunt\social\service\MutualConnectionsCountTest.class
 com\truehunt\social\controller\MessagingUpdatedProfileNameIntegrationTest.class
+com\truehunt\social\controller\MarketplaceControllerIntegrationTest.class
 com\truehunt\social\service\BirthdayNotificationServiceTest$TestContext.class
 com\truehunt\social\service\ProfileServiceUpdateByPublicIdTest.class
 com\truehunt\social\service\ConnectionGroupServiceTest.class

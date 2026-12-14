@@ -1615,10 +1615,29 @@ export default function SocialApp() {
     })
   }
 
+  const myProfileIdsRef = useRef([])
+  myProfileIdsRef.current = [
+    user?.publicUserId,
+    user?.userId,
+    user?.id,
+    user?.email,
+    profileDetails.userId,
+    profileDetails.id,
+    profileDetails.email,
+  ].filter(Boolean).map((id) => String(id).trim().toLowerCase())
+
+  const viewingCandidateIdRef = useRef('')
+  viewingCandidateIdRef.current = String(
+    viewingCandidateProfile?.userId || viewingCandidateProfile?.id || '',
+  ).trim().toLowerCase()
+
   function setActiveNavigation(navigation) {
     const hash = navigationHashes[navigation]
     if (!hash) return
 
+    if (navigation !== 'profile') {
+      setViewingCandidateProfile(null)
+    }
     if (navigation !== 'casting') {
       setEditingModellingRequirement(null)
       setShouldOpenModellingRequirementForm(false)
@@ -1881,6 +1900,9 @@ export default function SocialApp() {
     if (activeNavigation !== 'profile' || viewingCandidateProfile || !ownProfileId) return
 
     const isProfilePath = /^\/social\/(?:[^/]+\/)?profile\/?$/i.test(location.pathname)
+    const profileMatch = location.pathname.match(/^\/social\/([^/]+)\/profile\/?$/i)
+    const routeProfileId = profileMatch ? decodeURIComponent(profileMatch[1]).trim() : ''
+    if (routeProfileId && routeProfileId.toLowerCase() !== ownProfileId.toLowerCase()) return
     if (isProfilePath && location.pathname !== ownProfilePath) {
       navigate(`${ownProfilePath}${location.search}`, { replace: true })
     }
@@ -1894,6 +1916,68 @@ export default function SocialApp() {
     profileDetails,
     viewingCandidateProfile,
   ])
+
+  useEffect(() => {
+    const pathname = location.pathname
+    const profileMatch = pathname.match(/^\/social\/([^/]+)\/profile\/?$/i)
+    if (profileMatch) {
+      const routeProfileId = decodeURIComponent(profileMatch[1]).trim()
+      window.scrollTo(0, 0)
+      setActiveNavigationState('profile')
+
+      if (!routeProfileId || myProfileIdsRef.current.includes(routeProfileId.toLowerCase())) {
+        setViewingCandidateProfile(null)
+        return undefined
+      }
+
+      if (viewingCandidateIdRef.current === routeProfileId.toLowerCase()) {
+        return undefined
+      }
+
+      setViewingCandidateProfile({
+        ...emptyProfileDetails,
+        id: routeProfileId,
+        userId: routeProfileId,
+      })
+
+      let isCurrent = true
+      api.getProfileById(routeProfileId).then((profile) => {
+        if (!isCurrent || !profile) return
+        setViewingCandidateProfile((currentProfile) => {
+          const curId = String(currentProfile?.userId || currentProfile?.id || '').trim().toLowerCase()
+          if (curId !== routeProfileId.toLowerCase()) return currentProfile
+          return {
+            ...currentProfile,
+            ...profile,
+            userId: profile.userId || routeProfileId,
+            profileImageUrl: profile.profileImageUrl || profile.avatar || currentProfile.profileImageUrl,
+            isConnected: Boolean(profile.isConnected || profile.connected),
+            isPending: !profile.isConnected && !profile.connected
+              && Boolean(profile.isPending || profile.isOutgoingPending),
+          }
+        })
+      }).catch((error) => {
+        console.warn('Could not load the requested profile:', error)
+      })
+
+      return () => {
+        isCurrent = false
+      }
+    }
+
+    if (/^\/social\/profile\/?$/i.test(pathname)) {
+      setViewingCandidateProfile(null)
+      setActiveNavigationState('profile')
+      return undefined
+    }
+
+    const nextNav = getNavigationFromLocation(pathname)
+    if (nextNav) {
+      setViewingCandidateProfile(null)
+      setActiveNavigationState(nextNav)
+    }
+    return undefined
+  }, [location.pathname, location.key])
 
   useEffect(() => {
     function restoreNavigation() {

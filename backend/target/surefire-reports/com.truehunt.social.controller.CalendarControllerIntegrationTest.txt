@@ -1,4 +1,4 @@
 -------------------------------------------------------------------------------
 Test set: com.truehunt.social.controller.CalendarControllerIntegrationTest
 -------------------------------------------------------------------------------
-Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 21.15 s -- in com.truehunt.social.controller.CalendarControllerIntegrationTest
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.764 s -- in com.truehunt.social.controller.CalendarControllerIntegrationTest

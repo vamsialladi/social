@@ -35,6 +35,8 @@ public class ProfileDto {
 
     private String phone;
     private String professionalPhone;
+    private String country;
+    private String countryCode;
     private String email;
     private String address;
     private String dateOfBirth;
@@ -297,6 +299,22 @@ public class ProfileDto {
 
     public void setProfessionalPhone(String professionalPhone) {
         this.professionalPhone = professionalPhone;
+    }
+
+    public String getCountry() {
+        return country;
+    }
+
+    public void setCountry(String country) {
+        this.country = country;
+    }
+
+    public String getCountryCode() {
+        return countryCode;
+    }
+
+    public void setCountryCode(String countryCode) {
+        this.countryCode = countryCode;
     }
 
     public String getFullName() {

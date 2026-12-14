@@ -38,6 +38,7 @@ public class TalentDto {
     private String connectionStatus;
     private Integer connectionsCount = 0;
     private Boolean connectionsVisible = true;
+    private Boolean searchVisibility = true;
     private Integer followersCount = 0;
     private String headline;
     private String company;
@@ -242,6 +243,14 @@ public class TalentDto {
 
     public void setConnectionsVisible(Boolean connectionsVisible) {
         this.connectionsVisible = connectionsVisible;
+    }
+
+    public Boolean getSearchVisibility() {
+        return searchVisibility;
+    }
+
+    public void setSearchVisibility(Boolean searchVisibility) {
+        this.searchVisibility = searchVisibility;
     }
 
     public Integer getFollowersCount() {

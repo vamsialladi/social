@@ -77,7 +77,7 @@ public class NotificationService {
                                 && !n.getType().toLowerCase(Locale.ROOT).startsWith("comment")))
                 .filter(n -> profileNotifsEnabled || n.getType() == null || !n.getType().toLowerCase(Locale.ROOT).startsWith("profile"))
                 .sorted(Comparator.comparing(NotificationEntity::getCreatedAt).reversed())
-                .map(NotificationEntity::toDto)
+                .map(this::toEnrichedDto)
                 .collect(Collectors.toList());
     }
 
@@ -88,7 +88,7 @@ public class NotificationService {
                 .orElseThrow(() -> new ResourceNotFoundException("Notification", "id", id));
         n.setRead(true);
         notificationRepository.save(n);
-        return n.toDto();
+        return toEnrichedDto(n);
     }
 
     @Transactional
@@ -232,16 +232,48 @@ public class NotificationService {
             NotificationEntity notif = new NotificationEntity();
             notif.setRecipientId(cleanRecipientId);
             notif.setSenderProfileId(cleanSenderId);
+            notif.setSenderName(senderName);
             notif.setType("endorsement_request");
             notif.setTitle("Endorsement Request");
             notif.setMessage(senderName + " requested an endorsement from you.");
             notif.setRead(false);
             notif.setCreatedAt(now);
             NotificationEntity saved = notificationRepository.save(notif);
-            createdNotifications.add(saved.toDto());
+            createdNotifications.add(toEnrichedDto(saved));
         }
 
         return createdNotifications;
+    }
+
+    private Map<String, Object> toEnrichedDto(NotificationEntity notification) {
+        Map<String, Object> dto = notification.toDto();
+        String senderProfileId = notification.getSenderProfileId();
+        if (senderProfileId != null && !senderProfileId.isBlank()
+                && (notification.getSenderName() == null || notification.getSenderName().isBlank())) {
+            String resolvedName = resolveSenderName(senderProfileId.trim());
+            if (resolvedName != null && !resolvedName.isBlank()) {
+                dto.put("senderName", resolvedName);
+            }
+        }
+        return dto;
+    }
+
+    private String resolveSenderName(String senderId) {
+        if (profileRepository != null) {
+            Optional<ProfileEntity> senderProfile = profileRepository.findByUserId(senderId)
+                    .or(() -> profileRepository.findByEmail(senderId));
+            if (senderProfile.isPresent() && senderProfile.get().getName() != null && !senderProfile.get().getName().isBlank()) {
+                return senderProfile.get().getName().trim();
+            }
+        }
+        if (userAccountRepository != null) {
+            Optional<UserAccountEntity> senderAccount = userAccountRepository.findByPublicUserId(senderId)
+                    .or(() -> userAccountRepository.findByEmail(senderId.toLowerCase(Locale.ROOT)));
+            if (senderAccount.isPresent() && senderAccount.get().getName() != null && !senderAccount.get().getName().isBlank()) {
+                return senderAccount.get().getName().trim();
+            }
+        }
+        return null;
     }
 
     private Long parseLongId(String id) {

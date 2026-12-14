@@ -397,6 +397,29 @@ public final class PhoneNumberPolicy {
     }
 
     /**
+     * Parses E.164 input (+...) and returns its ISO region code or null.
+     */
+    public static String resolveRegionFromE164(String rawPhone) {
+        if (rawPhone == null || !rawPhone.trim().startsWith("+")) {
+            return null;
+        }
+        try {
+            PhoneNumberUtil phoneUtil = PhoneNumberUtil.getInstance();
+            PhoneNumber parsed = phoneUtil.parse(rawPhone.trim(), "ZZ");
+            String region = phoneUtil.getRegionCodeForNumber(parsed);
+            if (region != null && !"ZZ".equals(region) && !region.isEmpty()) {
+                return region;
+            }
+            String byCallingCode = phoneUtil.getRegionCodeForCountryCode(parsed.getCountryCode());
+            if (byCallingCode != null && !"ZZ".equals(byCallingCode) && !byCallingCode.isEmpty()) {
+                return byCallingCode;
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    /**
      * Jakarta Bean Validation adapter. Supports class-level RegisterRequest and
      * String fields.
      */
@@ -431,7 +454,18 @@ public final class PhoneNumberPolicy {
                 String phone = req.getPhone() != null ? req.getPhone() : req.getPhoneNumber();
                 boolean valid = true;
                 if (phone != null) {
-                    String error = PhoneNumberPolicy.validate(phone, req.getCountry(), req.getCountryCode());
+                    String effectiveCountry = req.getCountry();
+                    String effectiveCountryCode = req.getCountryCode();
+                    String trimmedPhone = phone.trim();
+                    if ((effectiveCountry == null || effectiveCountry.isBlank())
+                            && (effectiveCountryCode == null || effectiveCountryCode.isBlank())
+                            && trimmedPhone.startsWith("+")) {
+                        String inferred = resolveRegionFromE164(trimmedPhone);
+                        if (inferred != null) {
+                            effectiveCountry = inferred;
+                        }
+                    }
+                    String error = PhoneNumberPolicy.validate(phone, effectiveCountry, effectiveCountryCode);
                     if (error != null) {
                         context.disableDefaultConstraintViolation();
                         context.buildConstraintViolationWithTemplate(error)
@@ -442,7 +476,16 @@ public final class PhoneNumberPolicy {
                 }
                 String profPhone = req.getProfessionalPhone();
                 if (profPhone != null && !profPhone.isBlank()) {
-                    String error = PhoneNumberPolicy.validate(profPhone, req.getCountry(), req.getCountryCode());
+                    String profCountry = req.getCountry();
+                    String profCountryCode = req.getCountryCode();
+                    String trimmedProf = profPhone.trim();
+                    String error = PhoneNumberPolicy.validate(profPhone, profCountry, profCountryCode);
+                    if (error != null && trimmedProf.startsWith("+")) {
+                        String inferred = resolveRegionFromE164(trimmedProf);
+                        if (inferred != null) {
+                            error = PhoneNumberPolicy.validate(trimmedProf, inferred, null);
+                        }
+                    }
                     if (error != null) {
                         if (valid) {
                             context.disableDefaultConstraintViolation();

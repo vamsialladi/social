@@ -245,6 +245,9 @@ public class ProfileService {
         directoryProfile.put("activityStatus", isActivityStatus);
         directoryProfile.put("activeStatus", isActivityStatus);
         directoryProfile.put("status", isActivityStatus ? "active" : "offline");
+        boolean isSearchVisible = settingsService == null || (settingsService.isSearchVisibilityEnabled(publicUserId)
+                && (profile.getEmail() == null || settingsService.isSearchVisibilityEnabled(profile.getEmail())));
+        directoryProfile.put("searchVisibility", isSearchVisible);
         return directoryProfile;
     }
 
@@ -496,6 +499,8 @@ public class ProfileService {
             dto.setPhone(null);
             dto.setEmail(null);
             dto.setProfessionalPhone(null);
+            dto.setCountry(null);
+            dto.setCountryCode(null);
             if (settingsService != null && ownerIdentity != null && !ownerIdentity.isBlank()) {
                 if (!settingsService.isConnectingWithOthersEnabled(ownerIdentity)) {
                     dto.setConnectionsCount(0);
@@ -507,13 +512,18 @@ public class ProfileService {
                         dto.setIsIncomingPending(false);
                     }
                 }
+                boolean viewerConnected = Boolean.TRUE.equals(dto.getIsConnected());
                 Map<String, Object> ownerMediaPrefs = settingsService.getMediaPreferencesForUser(ownerIdentity);
-                if ("private".equalsIgnoreCase(String.valueOf(ownerMediaPrefs.get("videoPosts")))) {
+                String videoVisibility = String.valueOf(ownerMediaPrefs.get("videoPosts"));
+                if ("private".equalsIgnoreCase(videoVisibility)
+                        || ("connections".equalsIgnoreCase(videoVisibility) && !viewerConnected)) {
                     dto.setVideos(Collections.emptyList());
                     dto.setVideoUrls(Collections.emptyList());
                     dto.setShowreel(null);
                 }
-                if ("private".equalsIgnoreCase(String.valueOf(ownerMediaPrefs.get("externalUrls")))) {
+                String urlVisibility = String.valueOf(ownerMediaPrefs.get("externalUrls"));
+                if ("private".equalsIgnoreCase(urlVisibility)
+                        || ("connections".equalsIgnoreCase(urlVisibility) && !viewerConnected)) {
                     dto.setVideoUrls(Collections.emptyList());
                     dto.setWebsiteUrl(null);
                 }
@@ -727,8 +737,20 @@ public class ProfileService {
             profile.setAvailability(req.getAvailability());
         String requestedPhone = req.getPhone() != null ? req.getPhone() : req.getPhoneNumber();
         if (requestedPhone != null) {
-            String phoneCountry = req.getCountry() != null ? req.getCountry() : currentAccount.getCountry();
-            String phoneCountryCode = req.getCountryCode() != null ? req.getCountryCode() : currentAccount.getCountryCode();
+            String phoneCountry = (req.getCountry() != null && !req.getCountry().isBlank()) ? req.getCountry() : currentAccount.getCountry();
+            String phoneCountryCode = (req.getCountryCode() != null && !req.getCountryCode().isBlank()) ? req.getCountryCode() : currentAccount.getCountryCode();
+            if ((req.getCountry() == null || req.getCountry().isBlank())
+                    && (req.getCountryCode() == null || req.getCountryCode().isBlank())
+                    && requestedPhone.trim().startsWith("+")) {
+                String inferredRegion = PhoneNumberPolicy.resolveRegionFromE164(requestedPhone);
+                if (inferredRegion != null) {
+                    String inferredCode = PhoneNumberPolicy.resolveCountryCode(requestedPhone, inferredRegion, null);
+                    if (phoneCountryCode == null || !phoneCountryCode.equals(inferredCode)) {
+                        phoneCountry = inferredRegion;
+                        phoneCountryCode = inferredCode;
+                    }
+                }
+            }
             String normalizedPhone = PhoneNumberPolicy.validateAndNormalize(requestedPhone, phoneCountry, phoneCountryCode);
             boolean phoneUsedByAnother = userAccountRepository.findAllByPhoneNumber(normalizedPhone).stream()
                     .anyMatch(existing -> !Objects.equals(existing.getId(), currentAccount.getId()));
@@ -743,20 +765,44 @@ public class ProfileService {
             String resolvedCountryCode = PhoneNumberPolicy.resolveCountryCode(requestedPhone, phoneCountry, phoneCountryCode);
             String nationalNumber = PhoneNumberPolicy.extractNationalNumber(normalizedPhone);
             profile.setPhone(normalizedPhone);
+            profile.setCountry(resolvedCountry);
+            profile.setCountryCode(resolvedCountryCode);
             currentAccount.setPhone(normalizedPhone);
             currentAccount.setPhoneNumber(normalizedPhone);
             currentAccount.setCountry(resolvedCountry);
             currentAccount.setCountryCode(resolvedCountryCode);
             currentAccount.setNationalNumber(nationalNumber);
+        } else if (req.getCountry() != null || req.getCountryCode() != null) {
+            if (req.getCountry() != null && !req.getCountry().isBlank()) {
+                String resolvedCountry = PhoneNumberPolicy.resolveCountry(profile.getPhone(), req.getCountry(), req.getCountryCode());
+                profile.setCountry(resolvedCountry);
+                currentAccount.setCountry(resolvedCountry);
+            }
+            if (req.getCountryCode() != null && !req.getCountryCode().isBlank()) {
+                String resolvedCode = PhoneNumberPolicy.resolveCountryCode(profile.getPhone(), req.getCountry(), req.getCountryCode());
+                profile.setCountryCode(resolvedCode);
+                currentAccount.setCountryCode(resolvedCode);
+            }
         }
         if (req.getProfessionalPhone() != null) {
             String trimmedProfPhone = req.getProfessionalPhone().trim();
             if (trimmedProfPhone.isEmpty()) {
                 profile.setProfessionalPhone("");
             } else {
-                String phoneCountry = req.getCountry() != null ? req.getCountry() : currentAccount.getCountry();
-                String phoneCountryCode = req.getCountryCode() != null ? req.getCountryCode() : currentAccount.getCountryCode();
+                String phoneCountry = (req.getCountry() != null && !req.getCountry().isBlank()) ? req.getCountry() : currentAccount.getCountry();
+                String phoneCountryCode = (req.getCountryCode() != null && !req.getCountryCode().isBlank()) ? req.getCountryCode() : currentAccount.getCountryCode();
                 String profError = PhoneNumberPolicy.validate(trimmedProfPhone, phoneCountry, phoneCountryCode);
+                if (profError != null && trimmedProfPhone.startsWith("+")) {
+                    String inferredRegion = PhoneNumberPolicy.resolveRegionFromE164(trimmedProfPhone);
+                    if (inferredRegion != null) {
+                        String inferredError = PhoneNumberPolicy.validate(trimmedProfPhone, inferredRegion, null);
+                        if (inferredError == null) {
+                            phoneCountry = inferredRegion;
+                            phoneCountryCode = null;
+                            profError = null;
+                        }
+                    }
+                }
                 if (profError != null) {
                     throw new BadRequestException("VALIDATION_ERROR", profError, Map.of("professionalPhone", profError));
                 }
@@ -1356,6 +1402,16 @@ public class ProfileService {
                 profile.setPhone(account.getPhone());
             }
         }
+        if (account.getCountry() != null && !account.getCountry().isBlank()) {
+            if (profile.getCountry() == null || profile.getCountry().isBlank()) {
+                profile.setCountry(account.getCountry());
+            }
+        }
+        if (account.getCountryCode() != null && !account.getCountryCode().isBlank()) {
+            if (profile.getCountryCode() == null || profile.getCountryCode().isBlank()) {
+                profile.setCountryCode(account.getCountryCode());
+            }
+        }
         if (account.getPrimaryCraft() != null && !account.getPrimaryCraft().isBlank()) {
             if (profile.getPrimaryCraft() == null || profile.getPrimaryCraft().isBlank()) {
                 profile.setPrimaryCraft(account.getPrimaryCraft());
@@ -1679,6 +1735,29 @@ public class ProfileService {
         dto.setName(entity.getName());
         dto.setPhone(entity.getPhone());
         dto.setProfessionalPhone(entity.getProfessionalPhone() != null ? entity.getProfessionalPhone() : "");
+        String resolvedCountry = entity.getCountry();
+        String resolvedCountryCode = entity.getCountryCode();
+        if ((resolvedCountry == null || resolvedCountry.isBlank() || resolvedCountryCode == null || resolvedCountryCode.isBlank())
+                && userAccountRepository != null) {
+            Optional<UserAccountEntity> linkedAcc = findAccountByEmail(entity.getEmail())
+                    .or(() -> findAccountByPublicUserId(entity.getUserId()));
+            if (linkedAcc.isPresent()) {
+                if (resolvedCountry == null || resolvedCountry.isBlank()) {
+                    resolvedCountry = linkedAcc.get().getCountry();
+                }
+                if (resolvedCountryCode == null || resolvedCountryCode.isBlank()) {
+                    resolvedCountryCode = linkedAcc.get().getCountryCode();
+                }
+            }
+        }
+        if ((resolvedCountry == null || resolvedCountry.isBlank()) && entity.getPhone() != null && entity.getPhone().trim().startsWith("+")) {
+            resolvedCountry = PhoneNumberPolicy.resolveCountry(entity.getPhone(), null, null);
+        }
+        if ((resolvedCountryCode == null || resolvedCountryCode.isBlank()) && entity.getPhone() != null && entity.getPhone().trim().startsWith("+")) {
+            resolvedCountryCode = PhoneNumberPolicy.resolveCountryCode(entity.getPhone(), resolvedCountry, null);
+        }
+        dto.setCountry(resolvedCountry);
+        dto.setCountryCode(resolvedCountryCode);
         dto.setEmail(entity.getEmail());
         dto.setAddress(entity.getAddress());
         dto.setLocation(entity.getAddress() != null && !entity.getAddress().isBlank() ? entity.getAddress()

@@ -19,6 +19,7 @@ public class NotificationEntity {
     private String message;
     private String type = "endorsement";
     private String senderProfileId;
+    private String senderName;
     private boolean isRead = false;
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -57,6 +58,9 @@ public class NotificationEntity {
     public String getSenderProfileId() { return senderProfileId; }
     public void setSenderProfileId(String senderProfileId) { this.senderProfileId = senderProfileId; }
 
+    public String getSenderName() { return senderName; }
+    public void setSenderName(String senderName) { this.senderName = senderName; }
+
     public boolean isRead() { return isRead; }
     public void setRead(boolean read) { isRead = read; }
 
@@ -68,6 +72,9 @@ public class NotificationEntity {
         dto.put("id", id);
         dto.put("recipientId", recipientId);
         dto.put("senderProfileId", senderProfileId != null ? senderProfileId : "");
+        if (senderName != null && !senderName.isBlank()) {
+            dto.put("senderName", senderName);
+        }
         dto.put("title", title);
         dto.put("message", message);
         dto.put("type", type);

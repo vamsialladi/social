@@ -34,9 +34,11 @@ public class MarketplaceController {
         this.authenticatedUserResolver = authenticatedUserResolver;
     }
 
+    private static final String MARKETPLACE_AUTH_MSG = "A valid sign-in is required to access the marketplace.";
+
     @GetMapping
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getListings(HttpServletRequest request) {
-        String email = authenticatedUserResolver.requireJwtEmail(request);
+        String email = authenticatedUserResolver.requireJwtEmail(request, MARKETPLACE_AUTH_MSG);
         return ResponseEntity.ok(ApiResponse.success(marketplaceService.getListings(email)));
     }
 
@@ -45,7 +47,7 @@ public class MarketplaceController {
             @Valid @RequestBody MarketplaceListingRequest listing,
             HttpServletRequest request
     ) {
-        String email = authenticatedUserResolver.requireJwtEmail(request);
+        String email = authenticatedUserResolver.requireJwtEmail(request, MARKETPLACE_AUTH_MSG);
         return ResponseEntity.ok(ApiResponse.success(marketplaceService.createListing(listing, email)));
     }
 
@@ -55,7 +57,7 @@ public class MarketplaceController {
             @Valid @RequestBody MarketplaceListingRequest listing,
             HttpServletRequest request
     ) {
-        String email = authenticatedUserResolver.requireJwtEmail(request);
+        String email = authenticatedUserResolver.requireJwtEmail(request, MARKETPLACE_AUTH_MSG);
         return ResponseEntity.ok(ApiResponse.success(marketplaceService.updateListing(id, listing, email)));
     }
 
@@ -64,7 +66,7 @@ public class MarketplaceController {
             @PathVariable String id,
             HttpServletRequest request
     ) {
-        String email = authenticatedUserResolver.requireJwtEmail(request);
+        String email = authenticatedUserResolver.requireJwtEmail(request, MARKETPLACE_AUTH_MSG);
         return ResponseEntity.ok(ApiResponse.success(marketplaceService.deleteListing(id, email)));
     }
 
@@ -73,7 +75,7 @@ public class MarketplaceController {
             @PathVariable String id,
             HttpServletRequest request
     ) {
-        String email = authenticatedUserResolver.requireJwtEmail(request);
+        String email = authenticatedUserResolver.requireJwtEmail(request, MARKETPLACE_AUTH_MSG);
         return ResponseEntity.ok(ApiResponse.success(marketplaceService.showInterest(id, email)));
     }
 
@@ -82,7 +84,7 @@ public class MarketplaceController {
             @PathVariable String id,
             HttpServletRequest request
     ) {
-        String email = authenticatedUserResolver.requireJwtEmail(request);
+        String email = authenticatedUserResolver.requireJwtEmail(request, MARKETPLACE_AUTH_MSG);
         return ResponseEntity.ok(ApiResponse.success(marketplaceService.getInterests(id, email)));
     }
 
@@ -92,7 +94,7 @@ public class MarketplaceController {
             @PathVariable String interestId,
             HttpServletRequest request
     ) {
-        String email = authenticatedUserResolver.requireJwtEmail(request);
+        String email = authenticatedUserResolver.requireJwtEmail(request, MARKETPLACE_AUTH_MSG);
         return ResponseEntity.ok(ApiResponse.success(
                 marketplaceService.decideInterest(id, interestId, "ACCEPTED", email)
         ));
@@ -104,9 +106,21 @@ public class MarketplaceController {
             @PathVariable String interestId,
             HttpServletRequest request
     ) {
-        String email = authenticatedUserResolver.requireJwtEmail(request);
+        String email = authenticatedUserResolver.requireJwtEmail(request, MARKETPLACE_AUTH_MSG);
         return ResponseEntity.ok(ApiResponse.success(
                 marketplaceService.decideInterest(id, interestId, "REJECTED", email)
+        ));
+    }
+
+    @DeleteMapping("/{id}/interests/{interestId}")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> deleteInterest(
+            @PathVariable String id,
+            @PathVariable String interestId,
+            HttpServletRequest request
+    ) {
+        String email = authenticatedUserResolver.requireJwtEmail(request, MARKETPLACE_AUTH_MSG);
+        return ResponseEntity.ok(ApiResponse.success(
+                marketplaceService.deleteInterest(id, interestId, email)
         ));
     }
 }

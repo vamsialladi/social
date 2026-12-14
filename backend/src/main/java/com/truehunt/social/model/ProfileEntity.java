@@ -29,6 +29,8 @@ public class ProfileEntity {
     private String availability;
     private String phone;
     private String professionalPhone;
+    private String country;
+    private String countryCode;
     private String email;
     private String experience;
     private String primaryCraft;
@@ -149,6 +151,12 @@ public class ProfileEntity {
 
     public String getProfessionalPhone() { return professionalPhone; }
     public void setProfessionalPhone(String professionalPhone) { this.professionalPhone = professionalPhone; }
+
+    public String getCountry() { return country; }
+    public void setCountry(String country) { this.country = country; }
+
+    public String getCountryCode() { return countryCode; }
+    public void setCountryCode(String countryCode) { this.countryCode = countryCode; }
 
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }

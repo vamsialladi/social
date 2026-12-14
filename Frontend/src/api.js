@@ -348,6 +348,11 @@ export const api = {
       `/marketplace/listings/${encodeURIComponent(listingId)}/interests/${encodeURIComponent(interestId)}/reject`,
       { method: "POST" },
     ),
+  deleteMarketplaceInterest: (listingId, interestId) =>
+    fetchJson(
+      `/marketplace/listings/${encodeURIComponent(listingId)}/interests/${encodeURIComponent(interestId)}`,
+      { method: "DELETE" },
+    ),
   getInvestorListings: () => fetchJson("/investor-access/listings"),
   sendInvestorInterest: (listingId) =>
     fetchJson(

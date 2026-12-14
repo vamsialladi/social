@@ -1,26 +1,39 @@
 package com.truehunt.social.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class MarketplaceListingRequest {
 
     @NotBlank
+    @Size(max = 255)
     private String listingType;
     @NotBlank
+    @Size(max = 255)
     private String productName;
     @NotBlank
+    @Size(max = 255)
     private String productType;
     @NotBlank
+    @Size(max = 255)
     private String brand;
     @NotBlank
+    @Size(max = 255)
     private String model;
     @NotBlank
+    @Size(max = 255)
     private String condition;
     @NotBlank
+    @Size(max = 255)
     private String price;
+    @Size(max = 255)
     private String priceUnit;
+    @Size(max = 255)
     private String availability;
     @NotBlank
+    @Size(max = 255)
     private String location;
     @NotBlank
     private String usage;

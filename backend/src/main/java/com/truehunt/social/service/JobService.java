@@ -7,8 +7,10 @@ import com.truehunt.social.dto.JobDto;
 import com.truehunt.social.exception.ResourceNotFoundException;
 import com.truehunt.social.model.JobApplicationEntity;
 import com.truehunt.social.model.JobEntity;
+import com.truehunt.social.model.UserAccountEntity;
 import com.truehunt.social.repository.JobApplicationRepository;
 import com.truehunt.social.repository.JobRepository;
+import com.truehunt.social.repository.UserAccountRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -25,6 +27,8 @@ public class JobService {
     private final List<Map<String, Object>> applications = Collections.synchronizedList(new ArrayList<>());
     private final JobRepository jobRepository;
     private final JobApplicationRepository jobApplicationRepository;
+    @Autowired(required = false)
+    private UserAccountRepository userAccountRepository;
 
     public JobService() {
         this(null, null);
@@ -38,6 +42,10 @@ public class JobService {
     }
 
     public List<JobDto> getAll(Map<String, String> params) {
+        return getAll(params, null);
+    }
+
+    public List<JobDto> getAll(Map<String, String> params, String callerIdentifier) {
         String c = params != null ? params.get("craft") : null;
         if (c == null && params != null) c = params.get("category");
         if (c == null && params != null) c = params.get("roleCategory");
@@ -51,29 +59,70 @@ public class JobService {
         if (s == null && params != null) s = params.get("query");
         final String search = s;
 
+        String applicantEmail = resolveApplicantEmail(callerIdentifier);
         return getAllJobsList().stream()
                 .filter(j -> craft == null || craft.isBlank() || craft.equalsIgnoreCase("all")
                         || (j.getRoleCategory() != null && j.getRoleCategory().equalsIgnoreCase(craft)))
                 .filter(j -> location == null || location.isBlank()
                         || (j.getLocation() != null && j.getLocation().toLowerCase().contains(location.toLowerCase())))
                 .filter(j -> search == null || search.isBlank() || matchesSearch(j, search))
+                .peek(j -> applyApplicantStatus(j, applicantEmail))
                 .collect(Collectors.toList());
     }
 
     public JobDto getById(String id) {
+        return getById(id, null);
+    }
+
+    public JobDto getById(String id, String callerIdentifier) {
+        JobDto resolved = null;
         if (jobRepository != null) {
             Optional<JobEntity> entity = jobRepository.findById(id);
             if (entity.isPresent()) {
-                return toDto(entity.get());
+                resolved = toDto(entity.get());
             }
         }
-        JobDto job = jobsMap.get(id);
-        if (job != null) {
-            return job;
+        if (resolved == null) {
+            resolved = jobsMap.get(id);
         }
-        return getAllJobsList().stream()
-                .findFirst()
-                .orElseThrow(() -> new ResourceNotFoundException("Job", "id", id));
+        if (resolved == null) {
+            throw new ResourceNotFoundException("Job", "id", id);
+        }
+        applyApplicantStatus(resolved, resolveApplicantEmail(callerIdentifier));
+        return resolved;
+    }
+
+    private String resolveApplicantEmail(String callerIdentifier) {
+        if (callerIdentifier == null || callerIdentifier.isBlank()) {
+            return null;
+        }
+        String trimmed = callerIdentifier.trim();
+        if (trimmed.contains("@")) {
+            return trimmed.toLowerCase(Locale.ROOT);
+        }
+        if (userAccountRepository != null) {
+            Optional<UserAccountEntity> acc = userAccountRepository.findByPublicUserId(trimmed);
+            if (acc.isPresent() && acc.get().getEmail() != null && !acc.get().getEmail().isBlank()) {
+                return acc.get().getEmail().trim().toLowerCase(Locale.ROOT);
+            }
+        }
+        return null;
+    }
+
+    private void applyApplicantStatus(JobDto dto, String applicantEmail) {
+        if (dto == null || applicantEmail == null || applicantEmail.isBlank()) {
+            return;
+        }
+        boolean hasApplied = jobApplicationRepository != null
+                && jobApplicationRepository.existsByJobIdAndApplicantEmailIgnoreCase(dto.getId(), applicantEmail);
+        if (!hasApplied) {
+            synchronized (applications) {
+                hasApplied = applications.stream().anyMatch(application ->
+                        Objects.equals(dto.getId(), application.get("jobId"))
+                                && applicantEmail.equalsIgnoreCase(String.valueOf(application.get("applicantEmail"))));
+            }
+        }
+        dto.setApplied(hasApplied);
     }
 
     public synchronized Map<String, Object> apply(String jobId, JobApplicationRequest app) {

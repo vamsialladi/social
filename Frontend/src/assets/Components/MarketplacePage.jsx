@@ -240,7 +240,9 @@ export default function MarketplacePage() {
     try {
       await api.showMarketplaceInterest(item.id)
       setListings((current) => current.map((listingItem) => (
-        listingItem.id === item.id ? { ...listingItem, interested: true } : listingItem
+        listingItem.id === item.id
+          ? { ...listingItem, interested: true, interestStatus: 'PENDING' }
+          : listingItem
       )))
     } catch (error) {
       setMarketplaceError(error.message || 'Could not record your interest.')
@@ -280,11 +282,36 @@ export default function MarketplacePage() {
       const update = decision === 'ACCEPTED'
         ? await api.acceptMarketplaceInterest(interestListing.id, profile.interestId)
         : await api.rejectMarketplaceInterest(interestListing.id, profile.interestId)
-      setInterestedProfiles((current) => current.map((item) => (
-        item.interestId === profile.interestId ? { ...item, status: update.status } : item
-      )))
+      const rejectedIds = new Set(Array.isArray(update.rejectedInterestIds) ? update.rejectedInterestIds : [])
+      setInterestedProfiles((current) => current.map((item) => {
+        if (item.interestId === profile.interestId) {
+          return { ...item, status: update.status }
+        }
+        if (update.status === 'ACCEPTED' && (rejectedIds.has(item.interestId) || item.status === 'PENDING')) {
+          return { ...item, status: 'REJECTED' }
+        }
+        return item
+      }))
     } catch (error) {
       setMarketplaceError(error.message || 'Could not update this interest.')
+    } finally {
+      setUpdatingInterestId(null)
+    }
+  }
+
+  async function deleteInterest(profile) {
+    setMarketplaceError('')
+    setUpdatingInterestId(profile.interestId)
+    try {
+      await api.deleteMarketplaceInterest(interestListing.id, profile.interestId)
+      setInterestedProfiles((current) => current.filter((item) => item.interestId !== profile.interestId))
+      setListings((current) => current.map((listingItem) => (
+        listingItem.id === interestListing.id
+          ? { ...listingItem, interestCount: Math.max(0, (listingItem.interestCount || 1) - 1) }
+          : listingItem
+      )))
+    } catch (error) {
+      setMarketplaceError(error.message || 'Could not delete this interest.')
     } finally {
       setUpdatingInterestId(null)
     }
@@ -581,30 +608,40 @@ export default function MarketplacePage() {
                   <Link to={`/social/${encodeURIComponent(profile.id)}/profile`}>
                     View profile
                   </Link>
-                  {profile.status === 'PENDING' ? (
-                    <div className="marketplace-interest-decisions">
-                      <button
-                        type="button"
-                        className="marketplace-accept-interest"
-                        onClick={() => decideInterest(profile, 'ACCEPTED')}
-                        disabled={updatingInterestId === profile.interestId}
-                      >
-                        <Check size={15} /> Accept
-                      </button>
-                      <button
-                        type="button"
-                        className="marketplace-reject-interest"
-                        onClick={() => decideInterest(profile, 'REJECTED')}
-                        disabled={updatingInterestId === profile.interestId}
-                      >
-                        <X size={15} /> Reject
-                      </button>
-                    </div>
-                  ) : (
-                    <span className={`marketplace-interest-status is-${profile.status.toLowerCase()}`}>
-                      {profile.status === 'ACCEPTED' ? 'Accepted' : 'Rejected'}
-                    </span>
-                  )}
+                  <div className="marketplace-interest-decisions">
+                    {profile.status === 'PENDING' ? (
+                      <>
+                        <button
+                          type="button"
+                          className="marketplace-accept-interest"
+                          onClick={() => decideInterest(profile, 'ACCEPTED')}
+                          disabled={updatingInterestId === profile.interestId}
+                        >
+                          <Check size={15} /> Accept
+                        </button>
+                        <button
+                          type="button"
+                          className="marketplace-reject-interest"
+                          onClick={() => decideInterest(profile, 'REJECTED')}
+                          disabled={updatingInterestId === profile.interestId}
+                        >
+                          <X size={15} /> Reject
+                        </button>
+                      </>
+                    ) : (
+                      <span className={`marketplace-interest-status is-${profile.status.toLowerCase()}`}>
+                        {profile.status === 'ACCEPTED' ? 'Accepted' : 'Rejected'}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="marketplace-delete-interest"
+                      onClick={() => deleteInterest(profile)}
+                      disabled={updatingInterestId === profile.interestId}
+                    >
+                      <Trash2 size={15} /> Delete
+                    </button>
+                  </div>
                 </article>
               ))}
             </div>
@@ -724,16 +761,38 @@ export default function MarketplacePage() {
                             </button>
                           </>
                         ) : (
-                          <button
-                            type="button"
-                            className="marketplace-interest-button"
-                            onClick={() => addInterest(item)}
-                            disabled={item.interested}
-                            aria-pressed={Boolean(item.interested)}
-                          >
-                            <Heart size={15} />
-                            {item.interested ? 'Interested' : 'Show interest'}
-                          </button>
+                          (() => {
+                            const status = item.interested ? (item.interestStatus || 'PENDING').toUpperCase() : ''
+                            const statusClass = status === 'ACCEPTED'
+                              ? ' is-accepted'
+                              : status === 'REJECTED'
+                                ? ' is-rejected'
+                                : ''
+                            return (
+                              <button
+                                type="button"
+                                className={`marketplace-interest-button${statusClass}`}
+                                onClick={() => addInterest(item)}
+                                disabled={item.interested}
+                                aria-pressed={Boolean(item.interested)}
+                              >
+                                {status === 'ACCEPTED' ? (
+                                  <>
+                                    <Check size={15} /> Accepted
+                                  </>
+                                ) : status === 'REJECTED' ? (
+                                  <>
+                                    <X size={15} /> Rejected
+                                  </>
+                                ) : (
+                                  <>
+                                    <Heart size={15} />
+                                    {item.interested ? 'Interested' : 'Show interest'}
+                                  </>
+                                )}
+                              </button>
+                            )
+                          })()
                         )}
                       </div>
                     </div>

@@ -233,7 +233,7 @@ public class SettingsService {
     public Map<String, Object> updateTheme(String theme, String caller) {
         String key = resolveSettingsKey(caller);
         String resolvedTheme = (theme != null && !theme.isBlank()) ? theme.trim().toLowerCase(Locale.ROOT) : "dark";
-        if (!"light".equals(resolvedTheme) && !"dark".equals(resolvedTheme)) {
+        if (!"light".equals(resolvedTheme) && !"dark".equals(resolvedTheme) && !"system".equals(resolvedTheme)) {
             resolvedTheme = "dark";
         }
 
@@ -339,6 +339,7 @@ public class SettingsService {
         Map<String, Object> merged;
         Boolean profileVisibilityVal = null;
         Boolean activityStatusVal = null;
+        Boolean searchVisibilityVal = null;
         if (prefs != null) {
             for (String alias : List.of("profileVisibility", "publicProfile", "public-profile", "profile_visibility")) {
                 if (prefs.containsKey(alias)) {
@@ -360,6 +361,18 @@ public class SettingsService {
                         break;
                     } else if (v instanceof String s) {
                         activityStatusVal = !"false".equalsIgnoreCase(s.trim()) && !"off".equalsIgnoreCase(s.trim());
+                        break;
+                    }
+                }
+            }
+            for (String alias : List.of("searchVisibility", "search-visibility", "search_visibility")) {
+                if (prefs.containsKey(alias)) {
+                    Object v = prefs.get(alias);
+                    if (v instanceof Boolean b) {
+                        searchVisibilityVal = b;
+                        break;
+                    } else if (v instanceof String s) {
+                        searchVisibilityVal = !"false".equalsIgnoreCase(s.trim()) && !"off".equalsIgnoreCase(s.trim());
                         break;
                     }
                 }
@@ -388,6 +401,11 @@ public class SettingsService {
                 merged.put("active_status", activityStatusVal);
                 merged.put("activity_status", activityStatusVal);
             }
+            if (searchVisibilityVal != null) {
+                merged.put("searchVisibility", searchVisibilityVal);
+                merged.put("search-visibility", searchVisibilityVal);
+                merged.put("search_visibility", searchVisibilityVal);
+            }
             entity.setPrivacyJson(toJson(merged));
             entity.setUpdatedAt(LocalDateTime.now());
             userSettingsRepository.save(entity);
@@ -405,6 +423,11 @@ public class SettingsService {
                 merged.put("activity-status", activityStatusVal);
                 merged.put("active_status", activityStatusVal);
                 merged.put("activity_status", activityStatusVal);
+            }
+            if (searchVisibilityVal != null) {
+                merged.put("searchVisibility", searchVisibilityVal);
+                merged.put("search-visibility", searchVisibilityVal);
+                merged.put("search_visibility", searchVisibilityVal);
             }
         }
 
@@ -452,7 +475,7 @@ public class SettingsService {
                 for (Map.Entry<String, Object> entry : prefs.entrySet()) {
                     if (DEFAULT_MEDIA_PREFERENCES.containsKey(entry.getKey()) && entry.getValue() != null) {
                         String mode = String.valueOf(entry.getValue()).trim().toLowerCase(Locale.ROOT);
-                        if ("public".equals(mode) || "private".equals(mode)) {
+                        if ("public".equals(mode) || "connections".equals(mode) || "private".equals(mode)) {
                             merged.put(entry.getKey(), mode);
                         }
                     }
@@ -520,7 +543,9 @@ public class SettingsService {
                 targetAudience = String.valueOf(mergedPrefs.get("externalUrls"));
             }
 
-            if ("private".equalsIgnoreCase(targetAudience) || "public".equalsIgnoreCase(targetAudience)) {
+            if ("private".equalsIgnoreCase(targetAudience)
+                    || "connections".equalsIgnoreCase(targetAudience)
+                    || "public".equalsIgnoreCase(targetAudience)) {
                 String normalized = targetAudience.toLowerCase(Locale.ROOT);
                 if (!normalized.equalsIgnoreCase(post.getAudience()) || post.isAudienceOverride()) {
                     post.setAudience(normalized);
@@ -911,6 +936,55 @@ public class SettingsService {
             return !"false".equalsIgnoreCase(s.trim()) && !"off".equalsIgnoreCase(s.trim());
         }
         return true;
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isSearchVisibilityEnabled(String userIdentifier) {
+        if (userIdentifier == null || userIdentifier.isBlank()) {
+            return true;
+        }
+        Map<String, Object> prefs = getPrivacyPreferencesForUser(userIdentifier);
+        Object val = prefs.get("searchVisibility");
+        if (val == null) {
+            val = prefs.get("search-visibility");
+        }
+        if (val == null) {
+            val = prefs.get("search_visibility");
+        }
+        if (val instanceof Boolean b) {
+            return b;
+        }
+        if (val instanceof String s) {
+            return !"false".equalsIgnoreCase(s.trim()) && !"off".equalsIgnoreCase(s.trim());
+        }
+        return true;
+    }
+
+    @Transactional(readOnly = true)
+    public String resolveDefaultAudienceForPost(PostEntity post) {
+        if (post == null || post.isAudienceOverride() || post.getAuthorId() == null || post.getAuthorId().isBlank()) {
+            return "public";
+        }
+        Map<String, Object> prefs = getMediaPreferencesForUser(post.getAuthorId());
+        boolean isVideo = isVideoMedia(post.getMedia(), post.getMediaUrl(), post.getMediaType());
+        boolean isPhoto = isPhotoMedia(post.getMedia(), post.getMediaUrl(), post.getMediaType(), isVideo);
+        boolean hasUrl = hasExternalUrl(post.getTitle(), post.getContent());
+
+        String photoMode = String.valueOf(prefs.get("photoPosts")).trim().toLowerCase(Locale.ROOT);
+        String videoMode = String.valueOf(prefs.get("videoPosts")).trim().toLowerCase(Locale.ROOT);
+        String urlMode = String.valueOf(prefs.get("externalUrls")).trim().toLowerCase(Locale.ROOT);
+
+        if ((isPhoto && "private".equals(photoMode))
+                || (isVideo && "private".equals(videoMode))
+                || (hasUrl && "private".equals(urlMode))) {
+            return "private";
+        }
+        if ((isPhoto && "connections".equals(photoMode))
+                || (isVideo && "connections".equals(videoMode))
+                || (hasUrl && "connections".equals(urlMode))) {
+            return "connections";
+        }
+        return "public";
     }
 
     @Transactional(readOnly = true)

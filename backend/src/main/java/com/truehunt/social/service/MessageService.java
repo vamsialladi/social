@@ -472,6 +472,13 @@ public class MessageService {
                         .map(email -> email.trim().toLowerCase(Locale.ROOT))
                         .ifPresent(currentParticipants::add);
             }
+            for (String followerUserId : group.getFollowerUserIds()) {
+                resolveUserAccount(followerUserId)
+                        .map(UserAccountEntity::getEmail)
+                        .filter(email -> email != null && !email.isBlank())
+                        .map(email -> email.trim().toLowerCase(Locale.ROOT))
+                        .ifPresent(currentParticipants::add);
+            }
             isParticipant = currentParticipants.stream().anyMatch(callerIdentifiers::contains);
         } else {
             isParticipant = callerIdentifiers.stream().anyMatch(identity ->

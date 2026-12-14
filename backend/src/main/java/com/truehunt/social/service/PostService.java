@@ -214,10 +214,8 @@ public class PostService {
             post.setMediaUrl(req.getMediaUrl());
             post.setMediaType(req.getMediaType());
         }
-        if (!explicitAudience
-                && settingsService != null
-                && settingsService.isPostRestrictedByAuthorMediaVisibility(post)) {
-            post.setAudience("private");
+        if (!explicitAudience && settingsService != null) {
+            post.setAudience(settingsService.resolveDefaultAudienceForPost(post));
         }
         post.setCreatedAt(LocalDateTime.now());
         post.setInvestorProfileId(req.getInvestorProfileId());
@@ -1794,6 +1792,8 @@ public class PostService {
                     || isPostingAndCommentingAllowed(postAuthorId, null);
             dto.put("commentsDisabled", !commentingAllowed);
             dto.put("canComment", commentingAllowed);
+            dto.put("engagementAllowed", commentingAllowed);
+            dto.put("likesDisabled", false);
 
             if (isAuthor) {
                 // Original user ALWAYS sees the like and share counts
@@ -1829,6 +1829,8 @@ public class PostService {
             dto.put("shareCountDisabled", false);
             dto.put("commentsDisabled", false);
             dto.put("canComment", true);
+            dto.put("engagementAllowed", true);
+            dto.put("likesDisabled", false);
         }
         return dto;
     }

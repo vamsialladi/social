@@ -571,6 +571,7 @@
 
 .marketplace-interest-decisions {
   display: flex;
+  align-items: center;
   gap: 6px;
   margin-left: auto;
 }
@@ -597,7 +598,8 @@
   color: #206b3a;
 }
 
-.marketplace-interest-decisions .marketplace-reject-interest {
+.marketplace-interest-decisions .marketplace-reject-interest,
+.marketplace-interest-decisions .marketplace-delete-interest {
   border-color: #a63b45;
   color: #8c2731;
 }
@@ -608,7 +610,6 @@
 }
 
 .marketplace-interest-status {
-  margin-left: auto;
   padding: 6px 10px;
   border-radius: 999px;
   font-size: 12px;
@@ -1195,6 +1196,20 @@
   border-color: var(--marketplace-button);
   background: var(--marketplace-button);
   color: #fff;
+}
+
+.marketplace-page .marketplace-listing-actions .marketplace-interest-button.is-accepted,
+.cinemans-page.is-dark .marketplace-page .marketplace-listing-actions .marketplace-interest-button.is-accepted {
+  border-color: #278348;
+  background: #278348;
+  color: #fff;
+}
+
+.marketplace-page .marketplace-listing-actions .marketplace-interest-button.is-rejected,
+.cinemans-page.is-dark .marketplace-page .marketplace-listing-actions .marketplace-interest-button.is-rejected {
+  border-color: #a63b45;
+  background: #f9e9eb;
+  color: #8c2731;
 }
 
 .cinemans-page.is-dark .marketplace-page .marketplace-sidebar-create {

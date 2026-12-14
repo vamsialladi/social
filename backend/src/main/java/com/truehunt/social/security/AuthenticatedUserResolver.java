@@ -51,6 +51,10 @@ public class AuthenticatedUserResolver {
     }
 
     public String requireJwtEmail(HttpServletRequest request) {
+        return requireJwtEmail(request, "A valid sign-in is required for messaging.");
+    }
+
+    public String requireJwtEmail(HttpServletRequest request, String errorMessage) {
         String authorization = request.getHeader("Authorization");
         if (authorization != null && authorization.startsWith("Bearer ")) {
             String token = authorization.substring(7);
@@ -61,6 +65,6 @@ public class AuthenticatedUserResolver {
                 }
             }
         }
-        throw new UnauthorizedException("A valid sign-in is required for messaging.");
+        throw new UnauthorizedException(errorMessage);
     }
 }

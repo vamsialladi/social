@@ -22,6 +22,7 @@ public class JobDto {
     private List<String> skills = new ArrayList<>();
     private Boolean verified = false;
     private String experience;
+    private Boolean applied;
 
     public JobDto() {}
 
@@ -191,6 +192,14 @@ public class JobDto {
 
     public String getCreatedAt() {
         return postedDate;
+    }
+
+    public Boolean getApplied() {
+        return applied;
+    }
+
+    public void setApplied(Boolean applied) {
+        this.applied = applied;
     }
 }
 

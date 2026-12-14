@@ -29,6 +29,9 @@ public class MarketplaceInterestEntity {
 
     private String status = "PENDING";
 
+    @Column(name = "hidden_from_owner")
+    private Boolean hiddenFromOwner = Boolean.FALSE;
+
     private LocalDateTime createdAt = LocalDateTime.now();
 
     public MarketplaceInterestEntity() {}
@@ -47,4 +50,7 @@ public class MarketplaceInterestEntity {
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+
+    public boolean isHiddenFromOwner() { return Boolean.TRUE.equals(hiddenFromOwner); }
+    public void setHiddenFromOwner(boolean hiddenFromOwner) { this.hiddenFromOwner = hiddenFromOwner; }
 }

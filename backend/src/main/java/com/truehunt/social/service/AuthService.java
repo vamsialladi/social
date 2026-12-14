@@ -210,6 +210,8 @@ public class AuthService {
         profile.setName(user.getName());
         profile.setEmail(user.getEmail());
         profile.setPhone(user.getPhone());
+        profile.setCountry(country);
+        profile.setCountryCode(countryCode);
         profile.setPrimaryCraft(user.getPrimaryCraft());
         profile.setSubCraft(user.getSubCraft());
         if ("STUDIO".equals(role)) {

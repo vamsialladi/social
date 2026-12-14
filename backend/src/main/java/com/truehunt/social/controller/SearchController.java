@@ -63,7 +63,7 @@ public class SearchController {
         String q = query.trim().toLowerCase();
 
         List<Map<String, Object>> matchedPeople = networkProfileRepository.findAll().stream()
-                .filter(p -> settingsService == null || settingsService.isPublicProfileEnabled(p.getId()))
+                .filter(p -> settingsService == null || (settingsService.isPublicProfileEnabled(p.getId()) && settingsService.isSearchVisibilityEnabled(p.getId())))
                 .filter(p -> q.isEmpty() ||
                         p.getName().toLowerCase().contains(q) ||
                         (p.getRole() != null && p.getRole().toLowerCase().contains(q)) ||
@@ -119,7 +119,9 @@ public class SearchController {
                 })
                 .collect(Collectors.toList());
 
-        List<TalentDto> matchedTalents = talentService.search(q, null, null);
+        List<TalentDto> matchedTalents = talentService.search(q, null, null).stream()
+                .filter(t -> !Boolean.FALSE.equals(t.getSearchVisibility()))
+                .collect(Collectors.toList());
         List<JobDto> matchedJobs = jobService.getAll(Map.of("search", q));
 
         Map<String, Object> result = new HashMap<>();
