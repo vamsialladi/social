@@ -16,6 +16,7 @@ C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\true
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\controller\InvestorAccessController.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\controller\InvestorController.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\controller\JobController.java
+C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\controller\MarketplaceController.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\controller\MediaController.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\controller\MessageController.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\controller\NotificationController.java
@@ -54,6 +55,7 @@ C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\true
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\dto\JobApplicationRequest.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\dto\JobDto.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\dto\LoginRequest.java
+C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\dto\MarketplaceListingRequest.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\dto\MilestoneDto.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\dto\OrganizationPageAdminRequest.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\dto\OrganizationPageBlockedMemberRequest.java
@@ -98,6 +100,8 @@ C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\true
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\model\JobApplicationEntity.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\model\JobEntity.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\model\LcmBetaSignupEntity.java
+C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\model\MarketplaceInterestEntity.java
+C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\model\MarketplaceListingEntity.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\model\MessageEntity.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\model\NetworkProfileEntity.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\model\NotificationEntity.java
@@ -132,6 +136,8 @@ C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\true
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\repository\JobApplicationRepository.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\repository\JobRepository.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\repository\LcmBetaSignupRepository.java
+C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\repository\MarketplaceInterestRepository.java
+C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\repository\MarketplaceListingRepository.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\repository\MessageRepository.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\repository\NetworkProfileRepository.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\repository\NotificationRepository.java
@@ -170,6 +176,7 @@ C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\true
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\service\InvestorAccessService.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\service\InvestorService.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\service\JobService.java
+C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\service\MarketplaceService.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\service\MediaService.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\service\MessageService.java
 C:\Users\varis\OneDrive\Documents\28\socialfinal2\backend\src\main\java\com\truehunt\social\service\NotificationService.java

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
+  Check,
   Heart,
   Inbox,
   Package,
@@ -14,7 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { useAuth } from '../../context/AuthContext'
+import { api } from '../../api'
 import './MarketplacePage.css'
 
 const emptyListing = {
@@ -61,23 +62,29 @@ const equipmentBrands = [
 const equipmentConditions = ['Good', 'Fair', 'Needs Repair']
 
 export default function MarketplacePage() {
-  const { user } = useAuth()
-  const currentUserId = String(user?.publicUserId || user?.userId || user?.id || user?.email || 'guest')
   const [listings, setListings] = useState([])
+  const [isLoadingListings, setIsLoadingListings] = useState(true)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [listing, setListing] = useState(emptyListing)
+  const [imageFile, setImageFile] = useState(null)
   const [isCustomCategory, setIsCustomCategory] = useState(false)
   const [isCustomBrand, setIsCustomBrand] = useState(false)
   const [editingListingId, setEditingListingId] = useState(null)
   const [viewingInterestsFor, setViewingInterestsFor] = useState(null)
+  const [interestedProfiles, setInterestedProfiles] = useState([])
+  const [isLoadingInterests, setIsLoadingInterests] = useState(false)
+  const [updatingInterestId, setUpdatingInterestId] = useState(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [marketplaceError, setMarketplaceError] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('All')
   const [selectedListingType, setSelectedListingType] = useState('All')
   const imageInputRef = useRef(null)
   const imageUrlsRef = useRef(new Set())
+  const interestRequestRef = useRef(0)
   const interestListing = listings.find((item) => (
     String(item.id) === String(viewingInterestsFor)
-    && item.ownerId === currentUserId
+    && item.isOwner
   ))
   const visibleListings = listings.filter((item) => {
     const query = searchQuery.trim().toLowerCase()
@@ -98,21 +105,42 @@ export default function MarketplacePage() {
     imageUrlsRef.current.forEach((imageUrl) => URL.revokeObjectURL(imageUrl))
   }, [])
 
+  useEffect(() => {
+    let isCurrent = true
+    api.getMarketplaceListings()
+      .then((result) => {
+        if (isCurrent) setListings(result)
+      })
+      .catch((error) => {
+        if (isCurrent) setMarketplaceError(error.message || 'Could not load marketplace listings.')
+      })
+      .finally(() => {
+        if (isCurrent) setIsLoadingListings(false)
+      })
+
+    return () => {
+      isCurrent = false
+    }
+  }, [])
+
   function updateField(event) {
     const { name, value } = event.target
+    setMarketplaceError('')
     setListing((current) => ({ ...current, [name]: value }))
   }
 
-  function resetForm(keepSubmittedImage = false) {
+  function resetForm() {
     const imageIsOnSavedListing = listings.some((item) => item.imageUrl === listing.imageUrl)
-    if (!keepSubmittedImage && listing.imageUrl && !imageIsOnSavedListing) {
+    if (listing.imageUrl && !imageIsOnSavedListing) {
       URL.revokeObjectURL(listing.imageUrl)
       imageUrlsRef.current.delete(listing.imageUrl)
     }
     setListing(emptyListing)
+    setImageFile(null)
     setIsCustomCategory(false)
     setIsCustomBrand(false)
     setEditingListingId(null)
+    setMarketplaceError('')
     if (imageInputRef.current) imageInputRef.current.value = ''
   }
 
@@ -128,6 +156,7 @@ export default function MarketplacePage() {
 
     const imageUrl = URL.createObjectURL(file)
     imageUrlsRef.current.add(imageUrl)
+    setImageFile(file)
     setListing((current) => ({ ...current, imageUrl, imageName: file.name }))
   }
 
@@ -137,39 +166,52 @@ export default function MarketplacePage() {
       URL.revokeObjectURL(listing.imageUrl)
       imageUrlsRef.current.delete(listing.imageUrl)
     }
+    setImageFile(null)
     setListing((current) => ({ ...current, imageUrl: '', imageName: '' }))
     if (imageInputRef.current) imageInputRef.current.value = ''
   }
 
   function changeCategory(event) {
     const { value } = event.target
+    setMarketplaceError('')
     setIsCustomCategory(value === 'Other')
     setListing((current) => ({ ...current, productType: value === 'Other' ? '' : value }))
   }
 
   function changeBrand(event) {
     const { value } = event.target
+    setMarketplaceError('')
     setIsCustomBrand(value === 'Other')
     setListing((current) => ({ ...current, brand: value === 'Other' ? '' : value }))
   }
 
-  function submitListing(event) {
+  async function submitListing(event) {
     event.preventDefault()
-    if (editingListingId !== null) {
-      setListings((current) => current.map((item) => (
-        item.id === editingListingId ? { ...item, ...listing } : item
-      )))
-    } else {
-      setListings((current) => [{
-        ...listing,
-        id: Date.now(),
-        ownerId: currentUserId,
-        ownerName: user?.name || 'TrueHunt Member',
-        interestedProfiles: [],
-      }, ...current])
+    setMarketplaceError('')
+    setIsSubmitting(true)
+    try {
+      let imageUrl = listing.imageUrl
+      if (imageFile) {
+        const uploaded = await api.uploadMedia(imageFile, 'marketplace')
+        if (!uploaded?.url) throw new Error('The image upload did not return a media URL.')
+        imageUrl = uploaded.url
+      }
+
+      const listingData = { ...listing, imageUrl }
+      const savedListing = editingListingId !== null
+        ? await api.updateMarketplaceListing(editingListingId, listingData)
+        : await api.createMarketplaceListing(listingData)
+
+      setListings((current) => editingListingId !== null
+        ? current.map((item) => item.id === editingListingId ? savedListing : item)
+        : [savedListing, ...current])
+      resetForm()
+      setIsFormOpen(false)
+    } catch (error) {
+      setMarketplaceError(error.message || 'Could not save this listing.')
+    } finally {
+      setIsSubmitting(false)
     }
-    resetForm(true)
-    setIsFormOpen(false)
   }
 
   function editListing(item) {
@@ -177,32 +219,75 @@ export default function MarketplacePage() {
     setIsCustomCategory(!equipmentCategories.includes(item.productType))
     setIsCustomBrand(!equipmentBrands.includes(item.brand))
     setEditingListingId(item.id)
+    setImageFile(null)
+    setMarketplaceError('')
     setIsFormOpen(true)
     setViewingInterestsFor(null)
   }
 
-  function removeListing(listingId) {
-    setListings((current) => current.filter((item) => item.id !== listingId))
+  async function removeListing(listingId) {
+    setMarketplaceError('')
+    try {
+      await api.deleteMarketplaceListing(listingId)
+      setListings((current) => current.filter((item) => item.id !== listingId))
+    } catch (error) {
+      setMarketplaceError(error.message || 'Could not remove this listing.')
+    }
   }
 
-  function addInterest(item) {
-    const profileId = currentUserId
-    const interestedProfile = {
-      id: profileId,
-      name: user?.name || 'TrueHunt Member',
-      avatar: user?.profileImageUrl || user?.avatar || '',
+  async function addInterest(item) {
+    setMarketplaceError('')
+    try {
+      await api.showMarketplaceInterest(item.id)
+      setListings((current) => current.map((listingItem) => (
+        listingItem.id === item.id ? { ...listingItem, interested: true } : listingItem
+      )))
+    } catch (error) {
+      setMarketplaceError(error.message || 'Could not record your interest.')
     }
-    setListings((current) => current.map((listingItem) => (
-      listingItem.id === item.id
-        ? {
-          ...listingItem,
-          interestedProfiles: [
-            ...(listingItem.interestedProfiles || []).filter((profile) => profile.id !== profileId),
-            interestedProfile,
-          ],
-        }
-        : listingItem
-    )))
+  }
+
+  async function openInterests(item) {
+    const requestId = interestRequestRef.current + 1
+    interestRequestRef.current = requestId
+    setViewingInterestsFor(item.id)
+    setInterestedProfiles([])
+    setIsLoadingInterests(true)
+    setMarketplaceError('')
+    try {
+      const profiles = await api.getMarketplaceListingInterests(item.id)
+      if (requestId === interestRequestRef.current) {
+        setInterestedProfiles(profiles)
+        setListings((current) => current.map((listingItem) => (
+          listingItem.id === item.id
+            ? { ...listingItem, interestCount: profiles.length }
+            : listingItem
+        )))
+      }
+    } catch (error) {
+      if (requestId === interestRequestRef.current) {
+        setMarketplaceError(error.message || 'Could not load interested profiles.')
+      }
+    } finally {
+      if (requestId === interestRequestRef.current) setIsLoadingInterests(false)
+    }
+  }
+
+  async function decideInterest(profile, decision) {
+    setMarketplaceError('')
+    setUpdatingInterestId(profile.interestId)
+    try {
+      const update = decision === 'ACCEPTED'
+        ? await api.acceptMarketplaceInterest(interestListing.id, profile.interestId)
+        : await api.rejectMarketplaceInterest(interestListing.id, profile.interestId)
+      setInterestedProfiles((current) => current.map((item) => (
+        item.interestId === profile.interestId ? { ...item, status: update.status } : item
+      )))
+    } catch (error) {
+      setMarketplaceError(error.message || 'Could not update this interest.')
+    } finally {
+      setUpdatingInterestId(null)
+    }
   }
 
   return (
@@ -214,9 +299,14 @@ export default function MarketplacePage() {
           <p>Discover and share equipment, props, and other items with the community.</p>
         </div>
       </header>}
+      {marketplaceError && <p className="marketplace-error" role="alert">{marketplaceError}</p>}
 
       {isFormOpen ? (
-        <form className="marketplace-form marketplace-create-form" onSubmit={submitListing}>
+        <form
+          className="marketplace-form marketplace-create-form"
+          onSubmit={submitListing}
+          onInvalidCapture={() => setMarketplaceError('Please complete all required fields before sharing your listing.')}
+        >
           <div className="marketplace-form-panel">
             <div className="marketplace-form-heading">
               <button
@@ -421,11 +511,11 @@ export default function MarketplacePage() {
               >
                 Cancel
               </button>
-              <button className="marketplace-primary-button" type="submit">
-                {editingListingId !== null ? 'Save changes' : 'Share listing'}
+              <button className="marketplace-primary-button" type="submit" disabled={isSubmitting}>
+                {isSubmitting ? (editingListingId !== null ? 'Saving...' : 'Sharing...') : (editingListingId !== null ? 'Save changes' : 'Share listing')}
               </button>
             </div>
-            <p className="marketplace-local-note">Listings are shown in this session only.</p>
+            <p className="marketplace-local-note">Listings are shared with the marketplace community.</p>
           </div>
 
           <aside className="marketplace-live-preview" aria-label="Listing preview">
@@ -464,26 +554,57 @@ export default function MarketplacePage() {
           <button
             className="marketplace-back-button"
             type="button"
-            onClick={() => setViewingInterestsFor(null)}
+            onClick={() => {
+              interestRequestRef.current += 1
+              setViewingInterestsFor(null)
+              setIsLoadingInterests(false)
+              setMarketplaceError('')
+            }}
           >
             <ArrowLeft size={17} />
             Back to marketplace
           </button>
           <h2 id="marketplace-interest-title">Interested people</h2>
           <p>People interested in “{interestListing.productName}”. Only you can see this list.</p>
-          {interestListing.interestedProfiles?.length ? (
+          {isLoadingInterests ? (
+            <p className="marketplace-no-interests" role="status">Loading interested profiles…</p>
+          ) : marketplaceError ? null : interestedProfiles.length ? (
             <div className="marketplace-interested-people">
-              {interestListing.interestedProfiles.map((profile) => (
+              {interestedProfiles.map((profile) => (
                 <article className="marketplace-interested-person" key={profile.id}>
                   <div className="marketplace-interested-avatar">
                     {profile.avatar
                       ? <img src={profile.avatar} alt="" />
-                      : <span>{profile.name.slice(0, 1).toUpperCase()}</span>}
+                      : <span>{(profile.name || 'T').slice(0, 1).toUpperCase()}</span>}
                   </div>
-                  <strong>{profile.name}</strong>
+                  <strong>{profile.name || 'TrueHunt Member'}</strong>
                   <Link to={`/social/${encodeURIComponent(profile.id)}/profile`}>
                     View profile
                   </Link>
+                  {profile.status === 'PENDING' ? (
+                    <div className="marketplace-interest-decisions">
+                      <button
+                        type="button"
+                        className="marketplace-accept-interest"
+                        onClick={() => decideInterest(profile, 'ACCEPTED')}
+                        disabled={updatingInterestId === profile.interestId}
+                      >
+                        <Check size={15} /> Accept
+                      </button>
+                      <button
+                        type="button"
+                        className="marketplace-reject-interest"
+                        onClick={() => decideInterest(profile, 'REJECTED')}
+                        disabled={updatingInterestId === profile.interestId}
+                      >
+                        <X size={15} /> Reject
+                      </button>
+                    </div>
+                  ) : (
+                    <span className={`marketplace-interest-status is-${profile.status.toLowerCase()}`}>
+                      {profile.status === 'ACCEPTED' ? 'Accepted' : 'Rejected'}
+                    </span>
+                  )}
                 </article>
               ))}
             </div>
@@ -590,7 +711,7 @@ export default function MarketplacePage() {
                         {item.usage && <p>{item.usage}</p>}
                       </details>
                       <div className="marketplace-listing-actions">
-                        {item.ownerId === currentUserId ? (
+                        {item.isOwner ? (
                           <>
                             <button type="button" onClick={() => editListing(item)}>
                               <Pencil size={15} /> Edit
@@ -598,8 +719,8 @@ export default function MarketplacePage() {
                             <button type="button" onClick={() => removeListing(item.id)}>
                               <Trash2 size={15} /> Remove
                             </button>
-                            <button type="button" onClick={() => setViewingInterestsFor(item.id)}>
-                              <UsersRound size={15} /> View interests ({item.interestedProfiles?.length || 0})
+                            <button type="button" onClick={() => openInterests(item)}>
+                              <UsersRound size={15} /> View interests ({item.interestCount || 0})
                             </button>
                           </>
                         ) : (
@@ -607,12 +728,11 @@ export default function MarketplacePage() {
                             type="button"
                             className="marketplace-interest-button"
                             onClick={() => addInterest(item)}
-                            aria-pressed={item.interestedProfiles?.some((profile) => profile.id === currentUserId) || false}
+                            disabled={item.interested}
+                            aria-pressed={Boolean(item.interested)}
                           >
                             <Heart size={15} />
-                            {item.interestedProfiles?.some((profile) => profile.id === currentUserId)
-                              ? 'Interested'
-                              : 'Show interest'}
+                            {item.interested ? 'Interested' : 'Show interest'}
                           </button>
                         )}
                       </div>
@@ -620,7 +740,9 @@ export default function MarketplacePage() {
                   </article>
                 ))}
               </div>
-            ) : (
+            ) : isLoadingListings ? (
+              <p className="marketplace-loading" role="status">Loading marketplace listings…</p>
+            ) : marketplaceError && listings.length === 0 ? null : (
               <div className="marketplace-empty-state">
                 <span className="marketplace-empty-icon"><ShoppingBag size={25} /></span>
                 <h2>{listings.length ? 'No matching listings' : 'Nothing listed yet'}</h2>

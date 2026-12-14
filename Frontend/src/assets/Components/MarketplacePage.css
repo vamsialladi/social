@@ -36,6 +36,22 @@
   line-height: 1.55;
 }
 
+.marketplace-error {
+  margin: 14px 0;
+  padding: 11px 14px;
+  border: 1px solid #e8b9be;
+  border-radius: 8px;
+  background: #fff5f5;
+  color: #801823;
+  font-size: 13px;
+}
+
+.marketplace-loading {
+  margin: 48px auto;
+  color: #77737d;
+  text-align: center;
+}
+
 .marketplace-primary-button,
 .marketplace-secondary-button,
 .marketplace-back-button {
@@ -475,6 +491,11 @@
   color: #fff;
 }
 
+.marketplace-listing-actions button:disabled {
+  cursor: default;
+  opacity: 0.78;
+}
+
 .marketplace-interest-page {
   max-width: 760px;
   margin: 28px auto;
@@ -504,6 +525,7 @@
 
 .marketplace-interested-person {
   display: flex;
+  flex-wrap: wrap;
   min-height: 58px;
   align-items: center;
   gap: 12px;
@@ -545,6 +567,62 @@
 
 .marketplace-interested-person a:hover {
   text-decoration: underline;
+}
+
+.marketplace-interest-decisions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.marketplace-interest-decisions button {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 10px;
+  border: 1px solid #dcd8de;
+  border-radius: 7px;
+  background: #fff;
+  color: #393640;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.marketplace-interest-decisions .marketplace-accept-interest {
+  border-color: #278348;
+  color: #206b3a;
+}
+
+.marketplace-interest-decisions .marketplace-reject-interest {
+  border-color: #a63b45;
+  color: #8c2731;
+}
+
+.marketplace-interest-decisions button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.marketplace-interest-status {
+  margin-left: auto;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.marketplace-interest-status.is-accepted {
+  background: #e8f5ec;
+  color: #206b3a;
+}
+
+.marketplace-interest-status.is-rejected {
+  background: #f9e9eb;
+  color: #8c2731;
 }
 
 .marketplace-interest-page .marketplace-no-interests {

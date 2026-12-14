@@ -60,9 +60,10 @@ public class MediaService {
         if ("connection-group-photo".equalsIgnoreCase(category)) {
             validateImageFile(file, MAX_GROUP_PHOTO_SIZE_BYTES, "10 MB", GROUP_PHOTO_CONTENT_TYPES);
         } else if (isImageFile(file)) {
-            // Page-post images are checked by the existing client-side NSFWJS upload flow.
+            // These categories are moderated by their respective client flows.
             if (!"connection-group-post".equalsIgnoreCase(category)
-                    && !"post".equalsIgnoreCase(category)) {
+                    && !"post".equalsIgnoreCase(category)
+                    && !"marketplace".equalsIgnoreCase(category)) {
                 moderateImage(file);
             }
         }

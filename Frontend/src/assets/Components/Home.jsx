@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowUpRight, Ban, Bookmark, BriefcaseBusiness, ChevronDown, Eye, EyeOff, Flag, Globe, Link2, LockKeyhole, MessageCircle, MoreVertical, Pencil, Search, Share2, ThumbsUp, Trash2, UsersRound, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import './Home.css'
@@ -345,6 +345,11 @@ function Home({
 }) {
   const navigate = useNavigate()
   const { isAuthenticated, loading: authLoading } = useAuth()
+  const currentUserIdentifiersKey = JSON.stringify(currentUserIdentifiers)
+  const stableCurrentUserIdentifiers = useMemo(
+    () => JSON.parse(currentUserIdentifiersKey),
+    [currentUserIdentifiersKey],
+  )
   const [posts, setPosts] = useState([])
   const [isPromotionHidden, setIsPromotionHidden] = useState(false)
   const [isHidePromotionPromptOpen, setIsHidePromotionPromptOpen] = useState(false)
@@ -418,6 +423,31 @@ function Home({
 
   const name = profileDetails.name.trim() || 'Your name'
   const profileLocation = getProfileLocationSummary(profileDetails)
+  const isOwnPost = useCallback((post) => {
+    if (!post) return false
+    if (post.isAuthor === true) return true
+    if (post.isAuthor === false) return false
+
+    const authorId = String(post.authorId || '').trim().toLowerCase()
+    const ownIds = [
+      currentUserId,
+      ...stableCurrentUserIdentifiers,
+      profileDetails.userId,
+      profileDetails.id,
+      profileDetails.email,
+      accountEmail,
+    ]
+      .filter(Boolean)
+      .map((id) => String(id).trim().toLowerCase())
+      .filter((id) => id !== 'me')
+    if (authorId && authorId !== 'me' && ownIds.includes(authorId)) return true
+
+    const authorName = String(post.authorName || '').trim().toLowerCase()
+    const ownName = String(profileDetails.name || '').trim().toLowerCase()
+    const genericNames = ['cinema professional', 'truehunt member', 'truehunt user', 'your name', 'member', 'talent scout', 'talent']
+    if (authorName && ownName && authorName === ownName && !genericNames.includes(authorName)) return true
+    return false
+  }, [accountEmail, currentUserId, profileDetails.email, profileDetails.id, profileDetails.name, profileDetails.userId, stableCurrentUserIdentifiers])
   const dismissedPostsStorageKey = getDismissedPostsStorageKey(currentUserId)
   const dismissedInvestorListingsStorageKey = getDismissedInvestorListingsStorageKey(currentUserId)
   const savedPostsStorageKey = getSavedPostsStorageKey(currentUserId)
@@ -1991,32 +2021,6 @@ function Home({
       && post.commentsDisabled !== true
       && post.likesDisabled !== true
   }
-
-  const isOwnPost = useCallback((post) => {
-    if (!post) return false
-    if (post.isAuthor === true) return true
-    if (post.isAuthor === false) return false
-
-    const authorId = String(post.authorId || '').trim().toLowerCase()
-    const ownIds = [
-      currentUserId,
-      ...currentUserIdentifiers,
-      profileDetails.userId,
-      profileDetails.id,
-      profileDetails.email,
-      accountEmail,
-    ]
-      .filter(Boolean)
-      .map((id) => String(id).trim().toLowerCase())
-      .filter((id) => id !== 'me')
-    if (authorId && authorId !== 'me' && ownIds.includes(authorId)) return true
-
-    const authorName = String(post.authorName || '').trim().toLowerCase()
-    const ownName = String(profileDetails.name || '').trim().toLowerCase()
-    const genericNames = ['cinema professional', 'truehunt member', 'truehunt user', 'your name', 'member', 'talent scout', 'talent']
-    if (authorName && ownName && authorName === ownName && !genericNames.includes(authorName)) return true
-    return false
-  }, [accountEmail, currentUserId, currentUserIdentifiers, profileDetails.email, profileDetails.id, profileDetails.name, profileDetails.userId])
 
   function isPostByCurrentUser(post) {
     if (!post) return false

@@ -121,7 +121,10 @@ export const api = {
 
   // Media Upload
   uploadMedia: async (file, category = "") => {
-    if (getMediaKind(file) === "image" && category.toLowerCase() !== "profile-cover") {
+    if (
+      getMediaKind(file) === "image" &&
+      !["profile-cover", "marketplace"].includes(category.toLowerCase())
+    ) {
       let analysis;
       try {
         analysis = await analyzeMediaFile(file);
@@ -317,6 +320,34 @@ export const api = {
   submitInvestorAccessRequest: (request) =>
     fetchJson("/investor-access/requests", { method: "POST", body: request }),
   getInvestorAccessStatus: () => fetchJson("/investor-access/status"),
+  getMarketplaceListings: () => fetchJson("/marketplace/listings"),
+  createMarketplaceListing: (listing) =>
+    fetchJson("/marketplace/listings", { method: "POST", body: listing }),
+  updateMarketplaceListing: (listingId, listing) =>
+    fetchJson(`/marketplace/listings/${encodeURIComponent(listingId)}`, {
+      method: "PUT",
+      body: listing,
+    }),
+  deleteMarketplaceListing: (listingId) =>
+    fetchJson(`/marketplace/listings/${encodeURIComponent(listingId)}`, {
+      method: "DELETE",
+    }),
+  showMarketplaceInterest: (listingId) =>
+    fetchJson(`/marketplace/listings/${encodeURIComponent(listingId)}/interest`, {
+      method: "POST",
+    }),
+  getMarketplaceListingInterests: (listingId) =>
+    fetchJson(`/marketplace/listings/${encodeURIComponent(listingId)}/interests`),
+  acceptMarketplaceInterest: (listingId, interestId) =>
+    fetchJson(
+      `/marketplace/listings/${encodeURIComponent(listingId)}/interests/${encodeURIComponent(interestId)}/accept`,
+      { method: "POST" },
+    ),
+  rejectMarketplaceInterest: (listingId, interestId) =>
+    fetchJson(
+      `/marketplace/listings/${encodeURIComponent(listingId)}/interests/${encodeURIComponent(interestId)}/reject`,
+      { method: "POST" },
+    ),
   getInvestorListings: () => fetchJson("/investor-access/listings"),
   sendInvestorInterest: (listingId) =>
     fetchJson(
