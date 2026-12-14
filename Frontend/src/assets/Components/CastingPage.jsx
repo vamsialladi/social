@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Camera, Heart, Pencil, Trash2, UserRound, X } from 'lucide-react'
 import { api } from '../../api'
 import './CastingPage.css'
+import './Home.css'
 
 const MAX_CASTING_PHOTO_BYTES = 5 * 1024 * 1024
 const MAX_CASTING_PHOTOS_BYTES = 12 * 1024 * 1024
@@ -260,38 +261,10 @@ function getCastingHeightInCm(height) {
   return String(Math.round(inches * 2.54))
 }
 
-function validateModellingContactEmail(value) {
-  const trimmed = String(value || '').trim()
-  if (!trimmed) return ''
-  if (
-    trimmed.length > 254
-    || /\s/.test(trimmed)
-    || trimmed.startsWith('.')
-    || trimmed.includes('..')
-    || trimmed.includes('.@')
-    || trimmed.includes('@.')
-    || !/^[A-Za-z0-9+_.-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/.test(trimmed)
-  ) {
-    return 'Enter a valid contact email address.'
-  }
-  return ''
-}
-
-function normalizeModellingContactMobile(value) {
-  return String(value || '').replace(/\D/g, '').slice(0, 10)
-}
-
-function validateModellingContactMobile(value) {
-  const trimmed = String(value || '').trim()
-  if (!trimmed) return ''
-  return /^\d{10}$/.test(trimmed) ? '' : 'Contact mobile number must be exactly 10 digits.'
-}
-
 function ModellingRequirementWizard({ onCancel, onPublished, editingPost }) {
   const [step, setStep] = useState(1)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState('')
-  const [fieldErrors, setFieldErrors] = useState({})
   const [form, setForm] = useState(() => {
     const details = editingPost?.opportunityDetails
       && typeof editingPost.opportunityDetails === 'object'
@@ -330,63 +303,19 @@ function ModellingRequirementWizard({ onCancel, onPublished, editingPost }) {
     }
     initialForm.postTitle = details.postTitle || editingPost?.title || ''
     initialForm.projectDescription = details.projectDescription || editingPost?.content || ''
-    initialForm.contactMobile = normalizeModellingContactMobile(initialForm.contactMobile)
     initialForm.confirmsGenuine = Boolean(details.confirmsGenuine)
     return initialForm
   })
 
-  function validateModellingField(fieldName, value) {
-    if (fieldName === 'companyName') {
-      return String(value || '').trim() ? '' : 'Company name is required.'
-    }
-    if (fieldName === 'contactEmail') return validateModellingContactEmail(value)
-    if (fieldName === 'contactMobile') return validateModellingContactMobile(value)
-    return ''
-  }
-
   function updateField(field, value) {
     setForm((current) => ({ ...current, [field]: value }))
     setError('')
-    setFieldErrors((current) => {
-      if (!current[field]) return current
-      const nextMessage = validateModellingField(field, value)
-      if (!nextMessage) {
-        const next = { ...current }
-        delete next[field]
-        return next
-      }
-      return { ...current, [field]: nextMessage }
-    })
-  }
-
-  function handleFieldBlur(fieldName) {
-    if (fieldName !== 'companyName' && fieldName !== 'contactEmail' && fieldName !== 'contactMobile') return
-    const nextMessage = validateModellingField(fieldName, form[fieldName])
-    setFieldErrors((current) => {
-      if (!nextMessage) {
-        if (!current[fieldName]) return current
-        const next = { ...current }
-        delete next[fieldName]
-        return next
-      }
-      return { ...current, [fieldName]: nextMessage }
-    })
   }
 
   function validateStep() {
-    if (step === 1) {
-      const companyError = validateModellingField('companyName', form.companyName)
-      const emailError = validateModellingContactEmail(form.contactEmail)
-      const mobileError = validateModellingContactMobile(form.contactMobile)
-      const nextFieldErrors = {}
-      if (companyError) nextFieldErrors.companyName = companyError
-      if (emailError) nextFieldErrors.contactEmail = emailError
-      if (mobileError) nextFieldErrors.contactMobile = mobileError
-      setFieldErrors(nextFieldErrors)
-      if (companyError || emailError || mobileError) {
-        setError(companyError || emailError || mobileError)
-        return false
-      }
+    if (step === 1 && form.contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.contactEmail.trim())) {
+      setError('Enter a valid contact email address.')
+      return false
     }
 
     if (step === 2) {
@@ -423,16 +352,6 @@ function ModellingRequirementWizard({ onCancel, onPublished, editingPost }) {
   async function publishRequirement(event) {
     event.preventDefault()
     if (step !== MODELLING_REQUIREMENT_STEPS.length || isSubmitting || !validateStep()) return
-    const emailError = validateModellingContactEmail(form.contactEmail)
-    const mobileError = validateModellingContactMobile(form.contactMobile)
-    if (emailError || mobileError) {
-      setFieldErrors({
-        ...(emailError ? { contactEmail: emailError } : {}),
-        ...(mobileError ? { contactMobile: mobileError } : {}),
-      })
-      setError(emailError || mobileError)
-      return
-    }
 
     setIsSubmitting(true)
     setError('')
@@ -469,8 +388,7 @@ function ModellingRequirementWizard({ onCancel, onPublished, editingPost }) {
   }
 
   function field(label, name, options = {}) {
-    const { type = 'text', placeholder = label, choices, fullWidth = false, min, max, required = false } = options
-    const fieldError = fieldErrors[name] || ''
+    const { type = 'text', placeholder = label, choices, fullWidth = false, min, max } = options
     const className = `modelling-requirement-field${fullWidth ? ' is-full' : ''}`
     return (
       <label className={className} key={name}>
@@ -488,29 +406,12 @@ function ModellingRequirementWizard({ onCancel, onPublished, editingPost }) {
           <input
             type={type}
             value={form[name]}
-            onChange={(event) => updateField(
-              name,
-              name === 'contactMobile'
-                ? normalizeModellingContactMobile(event.target.value)
-                : event.target.value,
-            )}
-            onBlur={() => handleFieldBlur(name)}
+            onChange={(event) => updateField(name, event.target.value)}
             placeholder={placeholder}
             min={min}
             max={max}
-            inputMode={name === 'contactMobile' ? 'numeric' : undefined}
-            maxLength={name === 'contactMobile' ? 10 : undefined}
-            pattern={name === 'contactMobile' ? '[0-9]{10}' : undefined}
-            required={required}
-            aria-invalid={Boolean(fieldError)}
-            style={fieldError ? { borderColor: '#b42318' } : undefined}
             disabled={isSubmitting}
           />
-        )}
-        {fieldError && (
-          <small role="alert" style={{ color: '#b42318', fontSize: '12px', fontWeight: 500 }}>
-            {fieldError}
-          </small>
         )}
       </label>
     )
@@ -536,11 +437,11 @@ function ModellingRequirementWizard({ onCancel, onPublished, editingPost }) {
           <section className="modelling-requirement-step">
             <h2>01. Production Information</h2>
             <div className="modelling-requirement-grid">
-              {field('Production / Company Name', 'companyName', { fullWidth: true, required: true })}
+              {field('Production / Company Name', 'companyName', { fullWidth: true })}
               {field('Contact Person Name', 'contactPersonName', { fullWidth: true })}
               {field('Contact Email', 'contactEmail', { type: 'email', fullWidth: true })}
               {field('Contact Mobile Number', 'contactMobile', { type: 'tel', fullWidth: true })}
-              {field('Project / Campaign Name', 'projectCampaignName', { fullWidth: true })}
+              {field('Movie / Project / Campaign Name', 'projectCampaignName', { fullWidth: true })}
               {field('Project Type', 'projectType', {
                 choices: ['Fashion Shoot', 'Commercial', 'Print / Catalogue', 'Runway', 'Music Video', 'Film / TV', 'Brand Campaign', 'Other'],
                 fullWidth: true,
@@ -677,25 +578,25 @@ function ModellingRequirementWizard({ onCancel, onPublished, editingPost }) {
 export default function CastingPage({
   onBack,
   onProfileSelect,
+  editingModellingRequirement,
+  shouldOpenModellingRequirementForm = false,
+  onEditingModellingRequirementComplete,
   currentUserId,
-  currentUserIdentifiers = [],
   currentUserAvatar,
   isAuthenticated,
-  selectedModellingRequirement,
 }) {
   const [photos, setPhotos] = useState([])
   const [heightCm, setHeightCm] = useState('')
   const photoUrlsRef = useRef([])
   const [photoError, setPhotoError] = useState('')
   const [isFormOpen, setIsFormOpen] = useState(false)
-  const [isRequirementWizardOpen, setIsRequirementWizardOpen] = useState(false)
-  const [editingRequirement, setEditingRequirement] = useState(null)
-  const [talents, setTalents] = useState([])
-  const [modellingRequirements, setModellingRequirements] = useState(() => (
-    isModellingRequirementPost(selectedModellingRequirement) ? [selectedModellingRequirement] : []
+  const [isRequirementWizardOpen, setIsRequirementWizardOpen] = useState(
+    Boolean(editingModellingRequirement || shouldOpenModellingRequirementForm),
+  )
+  const [editingRequirement, setEditingRequirement] = useState(() => (
+    isModellingRequirementPost(editingModellingRequirement) ? editingModellingRequirement : null
   ))
-  const [isLoadingRequirements, setIsLoadingRequirements] = useState(true)
-  const [requirementsError, setRequirementsError] = useState('')
+  const [talents, setTalents] = useState([])
   const [editingTalent, setEditingTalent] = useState(null)
   const [interestedTalentIds, setInterestedTalentIds] = useState([])
   const [submittedMessage, setSubmittedMessage] = useState('')
@@ -703,15 +604,7 @@ export default function CastingPage({
   const [isLoading, setIsLoading] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [deletingTalentId, setDeletingTalentId] = useState('')
-  const [deletingRequirementId, setDeletingRequirementId] = useState('')
   const ownerId = String(currentUserId || 'guest').trim().toLowerCase()
-  const ownerIdentityKeys = new Set(
-    [currentUserId, ...currentUserIdentifiers]
-      .filter(Boolean)
-      .map((identity) => String(identity).trim().toLowerCase())
-      .filter((identity) => identity !== 'me'),
-  )
-  const selectedModellingRequirementId = String(selectedModellingRequirement?.id || '')
 
   useEffect(() => {
     if (!isAuthenticated) return undefined
@@ -738,52 +631,6 @@ export default function CastingPage({
       isCurrent = false
     }
   }, [currentUserAvatar, isAuthenticated, ownerId])
-
-  useEffect(() => {
-    if (!isAuthenticated) return undefined
-
-    let isCurrent = true
-    api.getOpportunities()
-      .then((posts) => {
-        if (!Array.isArray(posts)) {
-          throw new Error('Modelling requirements returned an invalid response.')
-        }
-        if (isCurrent) {
-          const requirements = posts.filter(isModellingRequirementPost)
-          if (isModellingRequirementPost(selectedModellingRequirement)) {
-            const selectedId = String(selectedModellingRequirement.id)
-            setModellingRequirements([
-              selectedModellingRequirement,
-              ...requirements.filter((post) => String(post.id) !== selectedId),
-            ])
-          } else {
-            setModellingRequirements(requirements)
-          }
-          setRequirementsError('')
-        }
-      })
-      .catch((error) => {
-        console.error('Could not load modelling requirements:', error)
-        if (isCurrent) {
-          setRequirementsError(error instanceof Error
-            ? error.message
-            : 'Could not load modelling requirements.')
-        }
-      })
-      .finally(() => {
-        if (isCurrent) setIsLoadingRequirements(false)
-      })
-
-    return () => {
-      isCurrent = false
-    }
-  }, [isAuthenticated, selectedModellingRequirement])
-
-  useEffect(() => {
-    if (!selectedModellingRequirementId || isLoadingRequirements) return
-    document.getElementById(`modelling-requirement-${encodeURIComponent(selectedModellingRequirementId)}`)
-      ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  }, [isLoadingRequirements, selectedModellingRequirementId])
 
   useEffect(() => () => {
     photoUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
@@ -852,90 +699,25 @@ export default function CastingPage({
     setSubmittedMessage('')
   }
 
-  function startEditingModellingRequirement(post) {
-    setEditingRequirement(post)
-    setIsRequirementWizardOpen(true)
-    setPageError('')
-    setSubmittedMessage('')
-  }
-
   function cancelModellingRequirement() {
     setIsRequirementWizardOpen(false)
     setEditingRequirement(null)
+    onEditingModellingRequirementComplete?.()
   }
 
   function finishModellingRequirement(post) {
     const wasEditing = Boolean(editingRequirement)
     setIsRequirementWizardOpen(false)
     setEditingRequirement(null)
+    onEditingModellingRequirementComplete?.()
     if (post?.id) {
-      setModellingRequirements((current) => [
-        post,
-        ...current.filter((item) => String(item.id) !== String(post.id)),
-      ])
-      setRequirementsError('')
       window.dispatchEvent(new CustomEvent('truehunt-opportunity-published', {
         detail: { post },
       }))
     }
     setSubmittedMessage(wasEditing
       ? 'Modelling requirement updated.'
-      : 'Modelling requirement published. It is available on the Home feed and Modelling page.')
-  }
-
-  async function deleteModellingRequirement(post) {
-    const postId = String(post?.id || '')
-    if (!postId || !isOwnModellingRequirement(post)) return
-    if (!window.confirm('Delete this modelling requirement?')) return
-
-    setPageError('')
-    setDeletingRequirementId(postId)
-    try {
-      if (!post.localOnly) await api.deletePost(post.id)
-      setModellingRequirements((current) => current.filter((item) => String(item.id) !== postId))
-      setSubmittedMessage('Modelling requirement deleted.')
-      window.dispatchEvent(new CustomEvent('truehunt-opportunity-deleted', {
-        detail: { postId },
-      }))
-    } catch (error) {
-      console.error('Could not delete modelling requirement:', error)
-      setPageError(error instanceof Error
-        ? error.message
-        : 'Could not delete modelling requirement. Please try again.')
-    } finally {
-      setDeletingRequirementId('')
-    }
-  }
-
-  function isOwnModellingRequirement(post) {
-    if (!post || post.isAuthor === false) return false
-
-    const authorIdentifiers = [post.authorId, post.authorEmail]
-      .filter(Boolean)
-      .map((identifier) => String(identifier).trim().toLowerCase())
-    if (authorIdentifiers.some((identifier) => ownerIdentityKeys.has(identifier))) return true
-
-    const legacyAccountIds = ['me', '1000001', 'pro@truehunt.in']
-    return authorIdentifiers.some((identifier) => legacyAccountIds.includes(identifier))
-      && [...ownerIdentityKeys].some((identifier) => legacyAccountIds.includes(identifier))
-  }
-
-  function shareModellingRequirement(post) {
-    window.dispatchEvent(new CustomEvent('truehunt-share-opportunity', {
-      detail: { post },
-    }))
-  }
-
-  function viewModellingApplications(post) {
-    window.dispatchEvent(new CustomEvent('truehunt-view-opportunity-applications', {
-      detail: { post },
-    }))
-  }
-
-  function applyForModellingRequirement(post) {
-    window.dispatchEvent(new CustomEvent('truehunt-apply-opportunity', {
-      detail: { post },
-    }))
+      : 'Modelling requirement published. It is available on the Opportunities page.')
   }
 
   function startEditingTalent(talent) {
@@ -1055,8 +837,8 @@ export default function CastingPage({
 
   if (!isAuthenticated) {
     return (
-      <main className="casting-page" style={pageStyle}>
-        <section className="casting-page-card" style={cardStyle} aria-labelledby="casting-sign-in-title">
+      <main style={pageStyle}>
+        <section style={cardStyle} aria-labelledby="casting-sign-in-title">
           <button type="button" onClick={onBack} style={backButtonStyle}>
             <ArrowLeft size={17} aria-hidden="true" /> Back to social
           </button>
@@ -1070,8 +852,8 @@ export default function CastingPage({
   }
 
   return (
-    <main className="casting-page" style={pageStyle}>
-      <section className="casting-page-card" style={{ ...cardStyle, width: 'min(980px, 100%)' }} aria-labelledby="casting-page-title">
+    <main style={pageStyle}>
+      <section style={{ ...cardStyle, width: 'min(980px, 100%)' }} aria-labelledby="casting-page-title">
         {isRequirementWizardOpen ? (
           <ModellingRequirementWizard
             editingPost={editingRequirement}
@@ -1085,7 +867,7 @@ export default function CastingPage({
             </button>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '20px', marginTop: '24px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                <span className="casting-title-icon" style={iconStyle}><Camera size={22} aria-hidden="true" /></span>
+                <span style={iconStyle}><Camera size={22} aria-hidden="true" /></span>
                 <div>
                   <p style={eyebrowStyle}>MODELLING</p>
                   <h1 id="casting-page-title" style={titleStyle}>Modelling Talent</h1>
@@ -1108,96 +890,10 @@ export default function CastingPage({
               </p>
             )}
             {pageError && <p role="alert" style={{ ...errorStyle, marginTop: '16px' }}>{pageError}</p>}
-            <section className="modelling-requirements-section" aria-labelledby="modelling-requirements-heading">
-              <header className="modelling-requirements-header">
-                <h2 id="modelling-requirements-heading">Modelling Requirements</h2>
-                <p>Browse modelling projects and apply to the ones that fit you.</p>
-              </header>
-              {requirementsError && <p className="modelling-requirements-error" role="alert">{requirementsError}</p>}
-              {isLoadingRequirements ? (
-                <p className="modelling-requirements-empty">Loading modelling requirements…</p>
-              ) : modellingRequirements.length > 0 ? (
-                <div className="modelling-requirements-grid">
-                  {modellingRequirements.map((post) => {
-                    const details = post.opportunityDetails || {}
-                    const isOwnPost = isOwnModellingRequirement(post)
-                    const metadata = [
-                      details.modellingCategory,
-                      details.shootingLocation,
-                      details.numberOfModels ? `${details.numberOfModels} models` : '',
-                    ].filter(Boolean).join(' · ')
-
-                    return (
-                      <article
-                        className={`modelling-requirement-card${String(post.id) === selectedModellingRequirementId ? ' is-selected' : ''}`}
-                        id={`modelling-requirement-${encodeURIComponent(String(post.id))}`}
-                        key={post.id}
-                      >
-                        <div className="modelling-requirement-card-byline">
-                          <strong>{post.authorName || 'Cinema Professional'}</strong>
-                          {isOwnPost && <span>Your post</span>}
-                        </div>
-                        <h3>{post.title || details.projectCampaignName || 'Modelling Requirement'}</h3>
-                        {metadata && <p className="modelling-requirement-card-meta">{metadata}</p>}
-                        {post.content && <p className="modelling-requirement-card-copy">{post.content}</p>}
-                        <div className="modelling-requirement-card-actions">
-                          <button
-                            type="button"
-                            className="modelling-requirement-share-button"
-                            onClick={() => shareModellingRequirement(post)}
-                          >
-                            Share
-                          </button>
-                          {!isOwnPost && (
-                            <button
-                              type="button"
-                              className="modelling-requirement-apply-button"
-                              onClick={() => applyForModellingRequirement(post)}
-                              disabled={post.applied}
-                            >
-                              {post.applied ? '✓ Applied' : 'Apply'}
-                            </button>
-                          )}
-                        </div>
-                        {isOwnPost && (
-                          <div className="modelling-requirement-owner-actions">
-                            <button
-                              type="button"
-                              className="modelling-requirement-applications-button"
-                              onClick={() => viewModellingApplications(post)}
-                            >
-                              View Applications ({post.applicationsCount || 0})
-                            </button>
-                            <button
-                              type="button"
-                              className="modelling-requirement-edit-button"
-                              onClick={() => startEditingModellingRequirement(post)}
-                              disabled={deletingRequirementId === String(post.id)}
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              className="modelling-requirement-delete-button"
-                              onClick={() => void deleteModellingRequirement(post)}
-                              disabled={deletingRequirementId === String(post.id)}
-                            >
-                              {deletingRequirementId === String(post.id) ? 'Deleting…' : 'Delete'}
-                            </button>
-                          </div>
-                        )}
-                      </article>
-                    )
-                  })}
-                </div>
-              ) : requirementsError ? null : (
-                <p className="modelling-requirements-empty">No modelling requirements have been posted yet.</p>
-              )}
-            </section>
             {isLoading ? (
               <p style={{ marginTop: '24px', color: '#586270' }}>Loading modelling profiles…</p>
             ) : talents.length === 0 ? (
-              <div className="casting-empty-state" style={{ marginTop: '24px', padding: '28px 20px', border: '1px dashed #cfd6de', borderRadius: '12px', textAlign: 'center', color: '#586270' }}>
+              <div style={{ marginTop: '24px', padding: '28px 20px', border: '1px dashed #cfd6de', borderRadius: '12px', textAlign: 'center', color: '#586270' }}>
                 No modelling talent profiles yet. Add your profile to get started.
               </div>
             ) : (
@@ -1277,7 +973,6 @@ export default function CastingPage({
                           key={photo}
                           src={photo}
                           alt={`${talent.fullName}, photo ${index + 1}`}
-                          className="casting-photo-card"
                           style={{ ...photoCardStyle, ...photoImageStyle }}
                         />
                       ))}
@@ -1310,7 +1005,7 @@ export default function CastingPage({
               <ArrowLeft size={17} aria-hidden="true" /> Back to Modelling Talent
             </button>
             <div style={{ display: 'flex', alignItems: 'center', gap: '14px', margin: '24px 0 8px' }}>
-              <span className="casting-title-icon" style={iconStyle}><Camera size={22} aria-hidden="true" /></span>
+              <span style={iconStyle}><Camera size={22} aria-hidden="true" /></span>
               <div>
                 <p style={eyebrowStyle}>MODELLING</p>
                 <h1 id="casting-page-title" style={titleStyle}>
@@ -1431,7 +1126,6 @@ export default function CastingPage({
                     {photos.map((photo, index) => (
                       <div
                         key={`${photo.url || photo.file?.name || photo.preview}-${index}`}
-                        className="casting-photo-card"
                         style={photoCardStyle}
                       >
                         <img src={photo.preview} alt={`Selected photo ${index + 1}`} style={photoImageStyle} />

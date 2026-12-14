@@ -668,15 +668,21 @@ public class ConnectionGroupService {
                 .orElseThrow(() -> new BadRequestException("Only the group creator can add members."));
 
         Map<String, String> eligibleMemberIds = new LinkedHashMap<>();
+        List<Map<String, Object>> eligibleProfiles = new ArrayList<>();
+        List<Map<String, Object>> connectedProfiles = connectionService.getConnectedProfiles(ownerIdentifier);
+        if (connectedProfiles != null) {
+            eligibleProfiles.addAll(connectedProfiles);
+        }
         List<Map<String, Object>> followerProfiles = connectionService.getFollowers(ownerIdentifier);
         if (followerProfiles != null) {
-            for (Map<String, Object> profile : followerProfiles) {
-                if (profile == null) continue;
-                String canonicalId = firstValue(profile, "userId", "publicUserId", "id", "profileId");
-                if (canonicalId == null) continue;
-                for (String identity : identityValues(profile)) {
-                    eligibleMemberIds.putIfAbsent(normalize(identity), canonicalId);
-                }
+            eligibleProfiles.addAll(followerProfiles);
+        }
+        for (Map<String, Object> profile : eligibleProfiles) {
+            if (profile == null) continue;
+            String canonicalId = firstValue(profile, "userId", "publicUserId", "id", "profileId");
+            if (canonicalId == null) continue;
+            for (String identity : identityValues(profile)) {
+                eligibleMemberIds.putIfAbsent(normalize(identity), canonicalId);
             }
         }
 
@@ -698,7 +704,7 @@ public class ConnectionGroupService {
                 }
             }
             if (resolvedCanonicalId == null) {
-                throw new BadRequestException("You can add only users who follow you to this group.");
+                throw new BadRequestException("You can add only your connections or your followers to this group.");
             }
             final String canonicalId = resolvedCanonicalId;
             memberIds.removeIf(memberId -> normalize(memberId).equals(normalize(canonicalId)));
@@ -721,7 +727,7 @@ public class ConnectionGroupService {
         if (isBlockedFromPage(group, userId)) {
             throw new BadRequestException("You cannot access this organization page.");
         }
-        if (!group.getOwnerId().equals(userId)) {
+        if (!sameIdentity(group.getOwnerId(), userId)) {
             boolean isNewFollower = group.getFollowerUserIds().stream()
                     .noneMatch(followerId -> normalize(followerId).equals(normalize(userId)));
             if (isNewFollower) {
@@ -1304,7 +1310,10 @@ public class ConnectionGroupService {
             String logo,
             String bannerUrl) {
         String cleanName = name == null ? "" : name.trim();
-        String cleanPublicUrl = publicUrl == null ? "" : publicUrl.trim();
+        String cleanPublicUrl = publicUrl == null ? "" : publicUrl.trim()
+                .replaceAll("\\s+", "-")
+                .replaceAll("-{2,}", "-")
+                .replaceAll("^-+|-+$", "");
         String cleanIndustry = industry == null ? "" : industry.trim();
         if (cleanName.isEmpty() || cleanName.length() > MAX_ORGANIZATION_PAGE_NAME_LENGTH) {
             throw new BadRequestException("A page name of 1 to 100 characters is required.");
@@ -1558,12 +1567,90 @@ public class ConnectionGroupService {
                     .toList();
         }
         result.put("subscriberNames", subscriberNames);
+        List<Map<String, Object>> followerProfiles = new ArrayList<>();
+        List<String> followerNames = new ArrayList<>();
+        if ((isOwner || isAdmin)
+                && isOrganizationPage(group)
+                && group.getFollowerUserIds() != null) {
+            for (String followerId : group.getFollowerUserIds()) {
+                if (followerId == null || followerId.isBlank()) continue;
+                Map<String, Object> profileSummary = resolveOrganizationPageProfileSummary(followerId.trim());
+                followerProfiles.add(profileSummary);
+                Object resolvedName = profileSummary.get("name");
+                if (resolvedName != null && !resolvedName.toString().isBlank()
+                        && !followerNames.contains(resolvedName.toString())) {
+                    followerNames.add(resolvedName.toString());
+                }
+            }
+        }
+        result.put("followerProfiles", followerProfiles);
+        result.put("followerNames", followerNames);
         result.put("followerUserIds", group.getFollowerUserIds() != null
-                && (isOwner || (!isBannerGroup(group) && !isOrganizationPage(group)))
+                && (isOwner || isAdmin || (!isBannerGroup(group) && !isOrganizationPage(group)))
                         ? new ArrayList<>(group.getFollowerUserIds())
                         : new ArrayList<>());
         result.put("createdAt", group.getCreatedAt());
         return result;
+    }
+
+    private Map<String, Object> resolveOrganizationPageProfileSummary(String profileId) {
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("id", profileId);
+        summary.put("userId", profileId);
+        String resolvedName = "";
+        String resolvedRole = "";
+        String resolvedImage = "";
+
+        if (profileRepository != null) {
+            Optional<ProfileEntity> profile = profileRepository.findByUserId(profileId)
+                    .or(() -> profileRepository.findByEmail(profileId));
+            if (profile.isPresent()) {
+                ProfileEntity entity = profile.get();
+                if (entity.getName() != null && !entity.getName().isBlank()) {
+                    resolvedName = entity.getName().trim();
+                }
+                if (entity.getHeadline() != null && !entity.getHeadline().isBlank()) {
+                    resolvedRole = entity.getHeadline().trim();
+                } else if (entity.getSubCraft() != null && !entity.getSubCraft().isBlank()) {
+                    resolvedRole = entity.getSubCraft().trim();
+                } else if (entity.getPrimaryCraft() != null && !entity.getPrimaryCraft().isBlank()) {
+                    resolvedRole = entity.getPrimaryCraft().trim();
+                }
+                if (entity.getProfileImageUrl() != null && !entity.getProfileImageUrl().isBlank()) {
+                    resolvedImage = entity.getProfileImageUrl().trim();
+                }
+            }
+        }
+
+        if (userAccountRepository != null && (resolvedName.isBlank() || resolvedRole.isBlank())) {
+            Optional<UserAccountEntity> account = userAccountRepository.findByPublicUserId(profileId)
+                    .or(() -> userAccountRepository.findByEmail(profileId));
+            if (account.isEmpty()) {
+                try {
+                    account = userAccountRepository.findById(Long.parseLong(profileId));
+                } catch (NumberFormatException ignored) {}
+            }
+            if (account.isPresent()) {
+                UserAccountEntity acc = account.get();
+                if (resolvedName.isBlank() && acc.getName() != null && !acc.getName().isBlank()) {
+                    resolvedName = acc.getName().trim();
+                }
+                if (resolvedRole.isBlank()) {
+                    if (acc.getSubCraft() != null && !acc.getSubCraft().isBlank()) {
+                        resolvedRole = acc.getSubCraft().trim();
+                    } else if (acc.getPrimaryCraft() != null && !acc.getPrimaryCraft().isBlank()) {
+                        resolvedRole = acc.getPrimaryCraft().trim();
+                    } else if (acc.getRole() != null && !acc.getRole().isBlank()) {
+                        resolvedRole = acc.getRole().trim();
+                    }
+                }
+            }
+        }
+
+        summary.put("name", displayName(resolvedName, "TrueHunt Member"));
+        summary.put("role", resolvedRole);
+        summary.put("profileImageUrl", resolvedImage);
+        return summary;
     }
 
     private boolean isBannerGroup(ConnectionGroupEntity group) {

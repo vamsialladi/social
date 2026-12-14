@@ -40,6 +40,19 @@ function readPageDraft(storageKey) {
   }
 }
 
+function sanitizeOrganizationPublicUrlInput(value) {
+  return String(value || '')
+    .replace(/\s+/g, '-')
+    .replace(/[^A-Za-z0-9-]/g, '')
+    .replace(/-{2,}/g, '-')
+}
+
+function normalizeOrganizationPublicUrl(value) {
+  return sanitizeOrganizationPublicUrlInput(value)
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 63)
+}
+
 function mapOrganizationPage(page) {
   return {
     ...emptyPage,
@@ -62,16 +75,43 @@ function mapOrganizationPage(page) {
     followerCount: page.followerCount || 0,
     subscriberCount: page.subscriberCount || 0,
     followerUserIds: Array.isArray(page.followerUserIds) ? page.followerUserIds : [],
+    followerProfiles: Array.isArray(page.followerProfiles) ? page.followerProfiles : [],
+    followerNames: Array.isArray(page.followerNames) ? page.followerNames : [],
     subscriberUserIds: Array.isArray(page.subscriberUserIds) ? page.subscriberUserIds : [],
     subscriberNames: Array.isArray(page.subscriberNames) ? page.subscriberNames : [],
   }
 }
 
-function getSubscriberNamesPreview(page) {
-  const names = page.subscriberNames || []
+function formatAudienceNamesPreview(names) {
   if (!names.length) return ''
   const preview = names.slice(0, 3).join(', ')
   return names.length > 3 ? `${preview} +${names.length - 3} more` : preview
+}
+
+function getSubscriberNamesPreview(page) {
+  return formatAudienceNamesPreview(page.subscriberNames || [])
+}
+
+function getFollowerNamesPreview(page) {
+  return formatAudienceNamesPreview(page.followerNames || [])
+}
+
+function mapFallbackProfilesById(profiles = []) {
+  const byId = new Map()
+  profiles.forEach((profile) => {
+    if (!profile) return
+    const keys = [profile.id, profile.userId]
+      .filter(Boolean)
+      .map((id) => String(id).trim().toLowerCase())
+    const normalized = {
+      id: String(profile.id || profile.userId || ''),
+      name: profile.name || profile.fullName || 'TrueHunt Member',
+      role: profile.role || profile.headline || profile.primaryCraft || '',
+      image: profile.profileImageUrl || profile.avatar || '',
+    }
+    keys.forEach((key) => byId.set(key, normalized))
+  })
+  return byId
 }
 
 const PAGE_EVENT_MARKER = '[TRUEHUNT_PAGE_EVENT]\n'
@@ -1013,8 +1053,15 @@ function OrganizationPageEdit({ page, onSave, onCancel }) {
             <input
               type="text"
               value={draft.publicUrl}
-              onChange={(event) => setDraft((currentDraft) => ({ ...currentDraft, publicUrl: event.target.value }))}
-              pattern="[A-Za-z0-9][A-Za-z0-9-]{0,61}[A-Za-z0-9]"
+              onChange={(event) => setDraft((currentDraft) => ({
+                ...currentDraft,
+                publicUrl: sanitizeOrganizationPublicUrlInput(event.target.value),
+              }))}
+              onBlur={() => setDraft((currentDraft) => ({
+                ...currentDraft,
+                publicUrl: normalizeOrganizationPublicUrl(currentDraft.publicUrl),
+              }))}
+              pattern="[A-Za-z0-9][A-Za-z0-9\-]{0,61}[A-Za-z0-9]"
               title="Use 2-63 letters, numbers, or hyphens."
               maxLength={63}
               required
@@ -1410,22 +1457,25 @@ function FollowingView({ page, onBack, onPageUpdate }) {
     let isCurrent = true
     if (!followerIds.length) return () => { isCurrent = false }
 
+    const fallbackById = mapFallbackProfilesById(page.followerProfiles)
     Promise.allSettled(followerIds.map((profileId) => api.getProfileById(profileId)))
       .then((results) => {
         if (!isCurrent) return
         const profiles = []
         let failedProfiles = 0
         results.forEach((result, index) => {
-          if (result.status !== 'fulfilled' || !result.value) {
+          const followerId = followerIds[index]
+          const fallbackProfile = fallbackById.get(String(followerId).trim().toLowerCase())
+          if ((result.status !== 'fulfilled' || !result.value) && !fallbackProfile) {
             failedProfiles += 1
             return
           }
-          const profile = result.value
+          const profile = result.status === 'fulfilled' && result.value ? result.value : {}
           profiles.push({
-            id: followerIds[index],
-            name: profile.name || profile.fullName || 'TrueHunt Member',
-            role: profile.headline || profile.role || profile.primaryCraft || '',
-            image: profile.profileImageUrl || profile.avatar || '',
+            id: followerId,
+            name: profile.name || profile.fullName || fallbackProfile?.name || 'TrueHunt Member',
+            role: profile.headline || profile.role || profile.primaryCraft || fallbackProfile?.role || '',
+            image: profile.profileImageUrl || profile.avatar || fallbackProfile?.image || '',
           })
         })
         setProfileState({
@@ -1446,7 +1496,7 @@ function FollowingView({ page, onBack, onPageUpdate }) {
       })
 
     return () => { isCurrent = false }
-  }, [followerIds, followersKey])
+  }, [followerIds, followersKey, page.followerProfiles])
 
   async function removeFollower(profile) {
     if (removingProfileId || !window.confirm(
@@ -2082,6 +2132,7 @@ function PageMemberFeedView({ page, posts, setPosts }) {
     let isCurrent = true
 
     if (!profileIds.length) return () => { isCurrent = false }
+    const fallbackById = mapFallbackProfilesById(page.followerProfiles)
     Promise.allSettled(profileIds.map((profileId) => api.getProfileById(profileId)))
       .then((results) => {
         if (!isCurrent) return
@@ -2089,16 +2140,18 @@ function PageMemberFeedView({ page, posts, setPosts }) {
         const profilesById = new Map()
         let failedProfiles = 0
         results.forEach((result, index) => {
-          if (result.status !== 'fulfilled' || !result.value) {
+          const requestedId = profileIds[index]
+          const fallbackProfile = fallbackById.get(String(requestedId).trim().toLowerCase())
+          if ((result.status !== 'fulfilled' || !result.value) && !fallbackProfile) {
             failedProfiles += 1
             return
           }
-          const profile = result.value
-          profilesById.set(profileIds[index], {
-            id: profileIds[index],
-            name: profile.name || profile.fullName || 'TrueHunt Member',
-            role: profile.headline || profile.role || profile.primaryCraft || '',
-            image: profile.profileImageUrl || profile.avatar || '',
+          const profile = result.status === 'fulfilled' && result.value ? result.value : {}
+          profilesById.set(requestedId, {
+            id: requestedId,
+            name: profile.name || profile.fullName || fallbackProfile?.name || 'TrueHunt Member',
+            role: profile.headline || profile.role || profile.primaryCraft || fallbackProfile?.role || '',
+            image: profile.profileImageUrl || profile.avatar || fallbackProfile?.image || '',
           })
         })
 
@@ -2123,7 +2176,7 @@ function PageMemberFeedView({ page, posts, setPosts }) {
       })
 
     return () => { isCurrent = false }
-  }, [audienceKey, followerIds, profileIds, subscriberIds])
+  }, [audienceKey, followerIds, page.followerProfiles, profileIds, subscriberIds])
 
   const hasCurrentAudienceResult = audienceResult?.key === audienceKey
   const audienceProfiles = hasCurrentAudienceResult
@@ -2363,10 +2416,35 @@ function PageMemberFeedView({ page, posts, setPosts }) {
   )
 }
 
-function PageAnalyticsView({ posts }) {
-  const [activeTab, setActiveTab] = useState('Content')
+function PageAnalyticsView({ page, posts, initialTab = 'Content' }) {
+  const [activeTab, setActiveTab] = useState(initialTab)
   const [selectedMetric, setSelectedMetric] = useState('Impressions')
   const [rangeEnd] = useState(() => new Date())
+  const analyticsFollowerIds = useMemo(
+    () => [...new Set((page?.followerUserIds || []).filter(Boolean).map(String))],
+    [page?.followerUserIds],
+  )
+  const analyticsFollowers = useMemo(() => {
+    const fallbackById = mapFallbackProfilesById(page?.followerProfiles)
+    if (analyticsFollowerIds.length) {
+      return analyticsFollowerIds.map((id) => (
+        fallbackById.get(id.trim().toLowerCase()) || {
+          id,
+          name: 'TrueHunt Member',
+          role: '',
+          image: '',
+        }
+      ))
+    }
+    return Array.isArray(page?.followerProfiles)
+      ? page.followerProfiles.map((profile) => ({
+        id: String(profile.id || profile.userId || ''),
+        name: profile.name || 'TrueHunt Member',
+        role: profile.role || '',
+        image: profile.profileImageUrl || profile.avatar || '',
+      }))
+      : []
+  }, [analyticsFollowerIds, page?.followerProfiles])
   const rangeWeeks = 5
   const currentWeekStart = new Date(rangeEnd)
   currentWeekStart.setHours(0, 0, 0, 0)
@@ -2445,68 +2523,98 @@ function PageAnalyticsView({ posts }) {
         </nav>
       </section>
 
-      <section className="bps-analytics-highlights">
-        <h3>Highlights</h3>
-        <p>Engagement from your banner posts · Last 5 weeks</p>
-        <div className="bps-analytics-stats">
-          {highlightStats.map((stat) => (
-            <article key={stat.label}>
-              <strong>{stat.value}</strong>
-              <span>{stat.label}</span>
-              <small>{stat.label === 'Reactions' ? 'Post likes' : stat.label === 'Comments' ? 'Post comments' : stat.label === 'Impressions' ? 'Post impressions' : 'Post reposts'}</small>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section className="bps-analytics-metrics">
-        <h3>Metrics</h3>
-        <label className="bps-analytics-metric-select">
-          <span className="bps-analytics-sr-only">Chart metric</span>
-          <select value={selectedMetric} onChange={(event) => setSelectedMetric(event.target.value)}>
-            {['Impressions', 'Reactions', 'Comments', 'Reposts'].map((metric) => <option key={metric}>{metric}</option>)}
-          </select>
-          <ChevronDown size={14} aria-hidden="true" />
-        </label>
-        <div className="bps-analytics-chart">
-          <svg viewBox="0 0 732 140" preserveAspectRatio="none" role="img" aria-label={`${selectedMetric} over the selected date range`}>
-            {yAxisTicks.map((tick, index) => {
-              const y = 12 + index * 27
-              return (
-                <g key={tick}>
-                  <line className="bps-analytics-grid-line" x1="48" y1={y} x2="730" y2={y} />
-                  <text className="bps-analytics-axis-label" x="40" y={y + 3} textAnchor="end">
-                    {tick}
-                  </text>
-                </g>
-              )
-            })}
-            <line className="bps-analytics-y-axis-line" x1="48" y1="12" x2="48" y2="120" />
-            <polyline points={chartPoints} />
-            {chartValues.map((value, index) => {
-              if (!value) return null
-              const x = 48 + (index / (chartValues.length - 1)) * 676
-              const y = 120 - (value / chartMax) * 108
-              return (
-                <circle
-                  key={getLocalDateKey(weeklyMetrics[index].day)}
-                  className="bps-analytics-point"
-                  cx={x}
-                  cy={y}
-                  r="2.5"
-                />
-              )
-            })}
-          </svg>
-          <div className="bps-analytics-chart-labels">
-            {weeklyMetrics.map((metric) => (
-              <span key={getLocalDateKey(metric.day)}>
-                {metric.day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-              </span>
-            ))}
+      {activeTab === 'Followers' ? (
+        <section className="bps-analytics-highlights">
+          <h3>Followers ({page?.followerCount || analyticsFollowers.length})</h3>
+          <p>People following your banner</p>
+          <div className="bps-following-profile-list">
+            {analyticsFollowers.length ? (
+              <ul>
+                {analyticsFollowers.map((follower) => (
+                  <li key={follower.id}>
+                    {follower.image
+                      ? <img src={follower.image} alt="" />
+                      : <span className="bps-following-avatar" aria-hidden="true">
+                        {follower.name.slice(0, 1).toUpperCase()}
+                      </span>}
+                    <span className="bps-following-profile-copy">
+                      <strong>{follower.name}</strong>
+                      {follower.role && <small>{follower.role}</small>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="bps-following-list-message">No one is following this banner yet.</p>
+            )}
           </div>
-        </div>
-      </section>
+        </section>
+      ) : (
+        <>
+          <section className="bps-analytics-highlights">
+            <h3>Highlights</h3>
+            <p>Engagement from your banner posts · Last 5 weeks</p>
+            <div className="bps-analytics-stats">
+              {highlightStats.map((stat) => (
+                <article key={stat.label}>
+                  <strong>{stat.value}</strong>
+                  <span>{stat.label}</span>
+                  <small>{stat.label === 'Reactions' ? 'Post likes' : stat.label === 'Comments' ? 'Post comments' : stat.label === 'Impressions' ? 'Post impressions' : 'Post reposts'}</small>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          <section className="bps-analytics-metrics">
+            <h3>Metrics</h3>
+            <label className="bps-analytics-metric-select">
+              <span className="bps-analytics-sr-only">Chart metric</span>
+              <select value={selectedMetric} onChange={(event) => setSelectedMetric(event.target.value)}>
+                {['Impressions', 'Reactions', 'Comments', 'Reposts'].map((metric) => <option key={metric}>{metric}</option>)}
+              </select>
+              <ChevronDown size={14} aria-hidden="true" />
+            </label>
+            <div className="bps-analytics-chart">
+              <svg viewBox="0 0 732 140" preserveAspectRatio="none" role="img" aria-label={`${selectedMetric} over the selected date range`}>
+                {yAxisTicks.map((tick, index) => {
+                  const y = 12 + index * 27
+                  return (
+                    <g key={tick}>
+                      <line className="bps-analytics-grid-line" x1="48" y1={y} x2="730" y2={y} />
+                      <text className="bps-analytics-axis-label" x="40" y={y + 3} textAnchor="end">
+                        {tick}
+                      </text>
+                    </g>
+                  )
+                })}
+                <line className="bps-analytics-y-axis-line" x1="48" y1="12" x2="48" y2="120" />
+                <polyline points={chartPoints} />
+                {chartValues.map((value, index) => {
+                  if (!value) return null
+                  const x = 48 + (index / (chartValues.length - 1)) * 676
+                  const y = 120 - (value / chartMax) * 108
+                  return (
+                    <circle
+                      key={getLocalDateKey(weeklyMetrics[index].day)}
+                      className="bps-analytics-point"
+                      cx={x}
+                      cy={y}
+                      r="2.5"
+                    />
+                  )
+                })}
+              </svg>
+              <div className="bps-analytics-chart-labels">
+                {weeklyMetrics.map((metric) => (
+                  <span key={getLocalDateKey(metric.day)}>
+                    {metric.day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </section>
+        </>
+      )}
     </div>
   )
 }
@@ -2604,6 +2712,8 @@ function OrganizationPageDashboard({ page, onEditPage, onDeactivatePage, onBack,
   const [dismissedTips, setDismissedTips] = useState([])
   const [isCreateMenuOpen, setIsCreateMenuOpen] = useState(false)
   const [isViewingAsMember, setIsViewingAsMember] = useState(false)
+  const [analyticsDefaultTab, setAnalyticsDefaultTab] = useState('Content')
+  const [analyticsTabSignal, setAnalyticsTabSignal] = useState(0)
   const hasWebsiteAndDescription = Boolean(
     String(page.website || '').trim() && String(page.tagline || '').trim(),
   )
@@ -2737,7 +2847,13 @@ function OrganizationPageDashboard({ page, onEditPage, onDeactivatePage, onBack,
               Back to banners
             </button>
           )}
-          <small>{page.subscriberCount} subscribers</small>
+          <small>
+            {page.followerCount} {page.followerCount === 1 ? 'follower' : 'followers'} ·{' '}
+            {page.subscriberCount} {page.subscriberCount === 1 ? 'subscriber' : 'subscribers'}
+          </small>
+          {getFollowerNamesPreview(page) && (
+            <small>Followers: {getFollowerNamesPreview(page)}</small>
+          )}
           {getSubscriberNamesPreview(page) && (
             <small>Members: {getSubscriberNamesPreview(page)}</small>
           )}
@@ -2784,7 +2900,7 @@ function OrganizationPageDashboard({ page, onEditPage, onDeactivatePage, onBack,
               className={activeItem === item ? 'is-active' : ''}
               type="button"
               key={item}
-              onClick={() => { setActiveItem(item); setSettingsPage(null); setIsViewingAsMember(false) }}
+              onClick={() => { setActiveItem(item); setAnalyticsDefaultTab('Content'); setSettingsPage(null); setIsViewingAsMember(false) }}
             >
               {item}
             </button>
@@ -2800,7 +2916,7 @@ function OrganizationPageDashboard({ page, onEditPage, onDeactivatePage, onBack,
                   className={activeItem === item ? 'is-active' : ''}
                   type="button"
                   key={item}
-                  onClick={() => { setActiveItem(item); setSettingsPage(null); setIsViewingAsMember(false) }}
+                  onClick={() => { setActiveItem(item); setAnalyticsDefaultTab('Content'); setSettingsPage(null); setIsViewingAsMember(false) }}
                 >
                   {item}
                 </button>
@@ -2864,7 +2980,12 @@ function OrganizationPageDashboard({ page, onEditPage, onDeactivatePage, onBack,
         ) : activeItem === 'Analytics' ? (
           <>
             {pagePostsError && <p className="network-connection-error" role="alert">{pagePostsError}</p>}
-            <PageAnalyticsView posts={pagePosts} />
+            <PageAnalyticsView
+              key={`${page.id}-${analyticsTabSignal}`}
+              page={page}
+              posts={pagePosts}
+              initialTab={analyticsDefaultTab}
+            />
           </>
         ) : activeItem === 'Banner posts' ? (
           <PagePostsView
@@ -2913,6 +3034,8 @@ function OrganizationPageDashboard({ page, onEditPage, onDeactivatePage, onBack,
               <strong>{pageAnalytics?.newFollowers ?? '—'}</strong>
               <a href="#network-page-analytics" onClick={(event) => {
                 event.preventDefault()
+                setAnalyticsDefaultTab('Followers')
+                setAnalyticsTabSignal((n) => n + 1)
                 setActiveItem('Analytics')
               }}>New followers</a>
               <small>Last 5 weeks</small>
@@ -3034,9 +3157,12 @@ export default function BannerPageSetup({ storageKey }) {
 
   useEffect(() => {
     let isCurrent = true
+    let lastLoadStartedAt = 0
 
-    async function loadOrganizationPages() {
-      setIsLoadingPages(true)
+    async function loadOrganizationPages(showLoading = false) {
+      if (!isCurrent || Date.now() - lastLoadStartedAt < 1000) return
+      lastLoadStartedAt = Date.now()
+      if (showLoading) setIsLoadingPages(true)
       setPageLoadError('')
       try {
         let publicPages = await api.getOrganizationPages()
@@ -3083,20 +3209,28 @@ export default function BannerPageSetup({ storageKey }) {
         console.error('Could not load organization pages:', error)
         if (isCurrent) setPageLoadError(error.message || 'Could not load banners. Please try again.')
       } finally {
-        if (isCurrent) setIsLoadingPages(false)
+        if (isCurrent && showLoading) setIsLoadingPages(false)
       }
     }
 
-    void loadOrganizationPages()
+    function refreshWhenVisible() {
+      if (!document.hidden) void loadOrganizationPages(false)
+    }
+
+    void loadOrganizationPages(true)
+    window.addEventListener('focus', refreshWhenVisible)
+    document.addEventListener('visibilitychange', refreshWhenVisible)
     return () => {
       isCurrent = false
+      window.removeEventListener('focus', refreshWhenVisible)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
     }
   }, [storageKey])
 
   function getPagePayload(updatedPage) {
     return {
       name: updatedPage.name,
-      publicUrl: updatedPage.publicUrl,
+      publicUrl: normalizeOrganizationPublicUrl(updatedPage.publicUrl),
       website: updatedPage.website,
       industry: updatedPage.industry,
       tagline: updatedPage.tagline,
@@ -3370,8 +3504,12 @@ export default function BannerPageSetup({ storageKey }) {
                 <strong>{page.name}</strong>
                 <span>{page.isOwner ? 'Created by you' : 'Admin access'}</span>
                 <small>
+                  {page.followerCount} {page.followerCount === 1 ? 'follower' : 'followers'} ·{' '}
                   {page.subscriberCount} {page.subscriberCount === 1 ? 'subscriber' : 'subscribers'}
                 </small>
+                {getFollowerNamesPreview(page) && (
+                  <small>Followers: {getFollowerNamesPreview(page)}</small>
+                )}
                 {getSubscriberNamesPreview(page) && (
                   <small>Subscribers: {getSubscriberNamesPreview(page)}</small>
                 )}
@@ -3440,6 +3578,7 @@ export default function BannerPageSetup({ storageKey }) {
                         <strong>{publicPage.name}</strong>
                         <span>Created by {publicPage.ownerName || 'a member'}</span>
                         <small>
+                          {publicPage.followerCount} {publicPage.followerCount === 1 ? 'follower' : 'followers'} ·{' '}
                           {publicPage.subscriberCount} {publicPage.subscriberCount === 1 ? 'subscriber' : 'subscribers'}
                         </small>
                       </span>
@@ -3505,9 +3644,10 @@ export default function BannerPageSetup({ storageKey }) {
               <input
                 type="text"
                 value={page.publicUrl}
-                onChange={(event) => updateField('publicUrl', event.target.value)}
+                onChange={(event) => updateField('publicUrl', sanitizeOrganizationPublicUrlInput(event.target.value))}
+                onBlur={() => updateField('publicUrl', normalizeOrganizationPublicUrl(page.publicUrl))}
                 placeholder="Add your unique Truehunt address"
-                pattern="[A-Za-z0-9][A-Za-z0-9-]{0,61}[A-Za-z0-9]"
+                pattern="[A-Za-z0-9][A-Za-z0-9\-]{0,61}[A-Za-z0-9]"
                 title="Use 2-63 letters, numbers, or hyphens."
                 maxLength={63}
                 required

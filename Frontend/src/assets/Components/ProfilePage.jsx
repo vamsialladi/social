@@ -1,6 +1,6 @@
   import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
   import Cropper from 'react-easy-crop'
-  import { Building2, Check, Eye, EyeOff, Trash2, UserPlus } from 'lucide-react'
+  import { Building2, Check, Eye, EyeOff, Pencil, Trash2, UserPlus } from 'lucide-react'
   import './StylePage.css'
   import api from '../../api'
   import { useAuth } from '../../context/AuthContext'
@@ -79,6 +79,7 @@
     videoUrls: [],
     experiences: [],
     posts: [],
+    coverImageUrl: '',
   }
 
   const MAX_VIDEO_SIZE = 5 * 1024 * 1024
@@ -687,6 +688,18 @@
     const { user: authUser, updateUser } = useAuth()
     const profileLocation = getProfileLocationSummary(profileDetails)
     const [profilePic, setProfilePic] = useState(null)
+    const [coverImageFile, setCoverImageFile] = useState(null)
+    const [coverImagePreviewUrl, setCoverImagePreviewUrl] = useState('')
+    const [isCoverEditorOpen, setIsCoverEditorOpen] = useState(false)
+    const [isCoverImageRemoved, setIsCoverImageRemoved] = useState(false)
+    const [isSavingCoverImage, setIsSavingCoverImage] = useState(false)
+    const [coverImageError, setCoverImageError] = useState('')
+    const coverImageInputRef = useRef(null)
+    useEffect(() => {
+      if (!coverImagePreviewUrl) return undefined
+      return () => URL.revokeObjectURL(coverImagePreviewUrl)
+    }, [coverImagePreviewUrl])
+
     const profilePhotoSafety = useMediaSafety(profilePic)
     const isProfilePhotoBlocked = Boolean(profilePic && profilePhotoSafety.isBlocked)
     const [isProfileImageViewerOpen, setIsProfileImageViewerOpen] = useState(false)
@@ -696,8 +709,8 @@
     const [cropZoom, setCropZoom] = useState(1)
     const [crop, setCrop] = useState({ x: 0, y: 0 })
     const [croppedAreaPixels, setCroppedAreaPixels] = useState(null)
-    const profilePictureInput = useRef(null)
-    const profileImageViewerInput = useRef(null)
+    const profilePictureInputRef = useRef(null)
+    const profileImageViewerInputRef = useRef(null)
     const [selectedLanguages, setSelectedLanguages] = useState([])
     const [otherLanguageDraft, setOtherLanguageDraft] = useState('')
     const [selectedTalents, setSelectedTalents] = useState([])
@@ -706,7 +719,7 @@
     const [selectedWorkTypes, setSelectedWorkTypes] = useState([])
     const [otherWorkTypeDraft, setOtherWorkTypeDraft] = useState('')
     const [uploadedVideos, setUploadedVideos] = useState([null, null, null])
-    const uploadedVideoUrls = useRef([])
+    const uploadedVideoUrlsRef = useRef([])
     const [videoUrlInput, setVideoUrlInput] = useState('')
     const [videoUrlError, setVideoUrlError] = useState('')
     const [savedVideoUrls, setSavedVideoUrls] = useState([])
@@ -1923,7 +1936,7 @@
     }, [profilePreview])
 
     useEffect(() => {
-      const videoUrls = uploadedVideoUrls.current
+      const videoUrls = uploadedVideoUrlsRef.current
       return () => {
         videoUrls.forEach((url) => {
           if (url) URL.revokeObjectURL(url)
@@ -2010,7 +2023,7 @@
       setProfilePic(null)
       setProfilePreview('')
       setIsProfileImageRemoved(true)
-      if (profilePictureInput.current) profilePictureInput.current.value = ''
+      if (profilePictureInputRef.current) profilePictureInputRef.current.value = ''
     }
 
     function closeProfileImageViewer() {
@@ -2052,6 +2065,68 @@
       }
     }
 
+    function selectCoverImage(event) {
+      const file = event.target.files?.[0] || null
+      setCoverImageFile(file)
+      setCoverImagePreviewUrl(file ? URL.createObjectURL(file) : '')
+      setIsCoverImageRemoved(false)
+      setCoverImageError('')
+    }
+
+    function cancelCoverImage() {
+      setCoverImageFile(null)
+      setCoverImagePreviewUrl('')
+      setIsCoverImageRemoved(false)
+      setCoverImageError('')
+      setIsCoverEditorOpen(false)
+      if (coverImageInputRef.current) coverImageInputRef.current.value = ''
+    }
+
+    function removeCoverImage() {
+      setCoverImageFile(null)
+      setCoverImagePreviewUrl('')
+      setIsCoverImageRemoved(true)
+      setCoverImageError('')
+      if (coverImageInputRef.current) coverImageInputRef.current.value = ''
+    }
+
+    async function saveCoverImage() {
+      if ((!coverImageFile && !isCoverImageRemoved) || !isOwnerView || isSavingCoverImage) return
+
+      setIsSavingCoverImage(true)
+      setCoverImageError('')
+      try {
+        let coverImageUrl = ''
+        if (coverImageFile) {
+          const uploaded = await api.uploadMedia(coverImageFile, 'profile-image')
+          if (!uploaded?.url) {
+            throw new Error('The cover image could not be uploaded. Please try again.')
+          }
+          coverImageUrl = uploaded.url
+        }
+
+        const savedDetails = await persistProfileDetails({
+          ...profileDetails,
+          userId: null,
+          coverImageUrl,
+          ...(isCoverImageRemoved ? { coverImage: '' } : {}),
+        })
+        window.dispatchEvent(new CustomEvent('truehunt-profile-updated', {
+          detail: { profile: savedDetails },
+        }))
+        setCoverImageFile(null)
+        setCoverImagePreviewUrl('')
+        setIsCoverImageRemoved(false)
+        setIsCoverEditorOpen(false)
+      } catch (error) {
+        console.error('Could not save profile cover image:', error)
+        setCoverImageError(error.message || 'Could not save the cover image. Please try again.')
+      } finally {
+        setIsSavingCoverImage(false)
+        if (coverImageInputRef.current) coverImageInputRef.current.value = ''
+      }
+    }
+
     function closeProfileEditor() {
       cancelProfileCrop()
       if (profilePreview?.startsWith('blob:')) URL.revokeObjectURL(profilePreview)
@@ -2071,11 +2146,11 @@
 
     function handleVideoChange(event, index) {
       const file = event.target.files?.[0] ?? null
-      const previousUrl = uploadedVideoUrls.current[index]
+      const previousUrl = uploadedVideoUrlsRef.current[index]
 
       if (previousUrl) URL.revokeObjectURL(previousUrl)
 
-      uploadedVideoUrls.current[index] = ''
+      uploadedVideoUrlsRef.current[index] = ''
       setUploadedVideos((videos) => {
         const nextVideos = [...videos]
         nextVideos[index] = null
@@ -2093,7 +2168,7 @@
       }
 
       const url = URL.createObjectURL(file)
-      uploadedVideoUrls.current[index] = url
+      uploadedVideoUrlsRef.current[index] = url
       setUploadedVideos((videos) => {
         const nextVideos = [...videos]
         nextVideos[index] = { file, url }
@@ -2102,14 +2177,14 @@
       const video = document.createElement('video')
       video.preload = 'metadata'
       video.onloadedmetadata = () => {
-        if (uploadedVideoUrls.current[index] !== url || event.target.files?.[0] !== file) {
+        if (uploadedVideoUrlsRef.current[index] !== url || event.target.files?.[0] !== file) {
           URL.revokeObjectURL(url)
           return
         }
 
         if (!Number.isFinite(video.duration) || video.duration > MAX_VIDEO_DURATION) {
           URL.revokeObjectURL(url)
-          uploadedVideoUrls.current[index] = ''
+          uploadedVideoUrlsRef.current[index] = ''
           event.target.value = ''
           setUploadedVideos((videos) => {
             const nextVideos = [...videos]
@@ -2127,13 +2202,13 @@
         })
       }
       video.onerror = () => {
-        if (uploadedVideoUrls.current[index] !== url || event.target.files?.[0] !== file) {
+        if (uploadedVideoUrlsRef.current[index] !== url || event.target.files?.[0] !== file) {
           URL.revokeObjectURL(url)
           return
         }
 
         URL.revokeObjectURL(url)
-        uploadedVideoUrls.current[index] = ''
+        uploadedVideoUrlsRef.current[index] = ''
         event.target.value = ''
         setUploadedVideos((videos) => {
           const nextVideos = [...videos]
@@ -2181,10 +2256,10 @@
         return
       }
 
-      uploadedVideoUrls.current.forEach((url) => {
+      uploadedVideoUrlsRef.current.forEach((url) => {
         if (url) URL.revokeObjectURL(url)
       })
-      uploadedVideoUrls.current = []
+      uploadedVideoUrlsRef.current = []
       setSelectedLanguages(profileDetails.languages)
       setOtherLanguageDraft(profileDetails.otherLanguage)
       setSelectedTalents(getSecondaryCrafts())
@@ -2206,10 +2281,10 @@
     }
 
     function closeSectionEditor() {
-      uploadedVideoUrls.current.forEach((url) => {
+      uploadedVideoUrlsRef.current.forEach((url) => {
         if (url) URL.revokeObjectURL(url)
       })
-      uploadedVideoUrls.current = []
+      uploadedVideoUrlsRef.current = []
       setUploadedVideos([null, null, null])
       setEditingSection('')
       setValidationError('')
@@ -2330,7 +2405,7 @@
         }
 
         nextDetails.videos = [...(nextDetails.videos || []), ...uploadedList].slice(0, 3)
-        uploadedVideoUrls.current = []
+        uploadedVideoUrlsRef.current = []
       }
 
       try {
@@ -3682,9 +3757,103 @@
     return (
       <div className="profile-page-content">
           <section className="artist-profile" id="artist-profile" aria-labelledby="preview-title">
-            <div className="artist-cover has-default-banner">
-              <ProfileBanner variant="profile" />
+            <div className={`artist-cover${profileDetails.coverImageUrl || profileDetails.coverImage ? ' has-cover-image' : ' has-default-banner'}`}>
+              <ProfileBanner
+                variant="profile"
+                imageUrl={profileDetails.coverImageUrl || profileDetails.coverImage || ''}
+              />
+              {isOwnerView && (
+                <>
+                  <button
+                    type="button"
+                    className="cover-banner-trigger"
+                    aria-label="Open cover banner"
+                    onClick={() => setIsCoverEditorOpen(true)}
+                    disabled={isSavingCoverImage}
+                  >
+                    <span className="cover-banner-edit-icon" aria-hidden="true">
+                      <Pencil size={17} />
+                    </span>
+                  </button>
+                </>
+              )}
             </div>
+            {isOwnerView && isCoverEditorOpen && (
+              <>
+                <button
+                  type="button"
+                  className="cover-image-modal-backdrop"
+                  aria-label="Close cover editor"
+                  onClick={cancelCoverImage}
+                />
+                <section
+                  className="cover-image-modal"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="cover-image-modal-title"
+                >
+                  <h2 id="cover-image-modal-title">Profile cover</h2>
+                  <div className="cover-image-modal-preview">
+                    <ProfileBanner
+                      variant="profile"
+                      imageUrl={isCoverImageRemoved
+                        ? ''
+                        : coverImagePreviewUrl || profileDetails.coverImageUrl || profileDetails.coverImage || ''}
+                    />
+                  </div>
+                  <input
+                    ref={coverImageInputRef}
+                    className="cover-image-input"
+                    type="file"
+                    accept="image/*"
+                    aria-label="Choose a cover image"
+                    disabled={isSavingCoverImage}
+                    onChange={selectCoverImage}
+                  />
+                  {coverImageFile && (
+                    <span className="cover-image-selected-name">{coverImageFile.name}</span>
+                  )}
+                  {isCoverImageRemoved && (
+                    <span className="cover-image-selected-name">Cover image will be removed</span>
+                  )}
+                  <div className="cover-image-editor-actions">
+                    <button
+                      type="button"
+                      onClick={() => coverImageInputRef.current?.click()}
+                      disabled={isSavingCoverImage}
+                    >
+                      <Pencil size={14} aria-hidden="true" />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={removeCoverImage}
+                      disabled={isSavingCoverImage || (!profileDetails.coverImageUrl && !profileDetails.coverImage && !coverImageFile)}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                      Remove
+                    </button>
+                    <button
+                      type="button"
+                      className="cover-image-save"
+                      onClick={saveCoverImage}
+                      disabled={isSavingCoverImage || (!coverImageFile && !isCoverImageRemoved)}
+                    >
+                      {isSavingCoverImage ? 'Saving…' : 'Save'}
+                    </button>
+                    <button
+                      type="button"
+                      className="cover-image-cancel"
+                      onClick={cancelCoverImage}
+                      disabled={isSavingCoverImage}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  {coverImageError && <p className="cover-image-error" role="alert">{coverImageError}</p>}
+                </section>
+              </>
+            )}
             <div className="artist-identity">
               <div className="profile-avatar-column">
                 <div
@@ -4696,7 +4865,7 @@
               {isOwnerView && (
                 <div className="profile-photo-viewer-actions">
                   <input
-                    ref={profileImageViewerInput}
+                    ref={profileImageViewerInputRef}
                     type="file"
                     accept="image/*"
                     hidden
@@ -4705,7 +4874,7 @@
                   <button
                     type="button"
                     className="profile-photo-viewer-change"
-                    onClick={() => profileImageViewerInput.current?.click()}
+                    onClick={() => profileImageViewerInputRef.current?.click()}
                     disabled={isSavingProfilePhoto}
                   >
                     {profilePic ? 'Choose a different photo' : 'Change photo'}
@@ -5111,7 +5280,7 @@
                     )}
                     <span className="photo-upload-text">{profilePic ? 'Change photo' : 'Upload photo'}</span>
                     <input
-                      ref={profilePictureInput}
+                      ref={profilePictureInputRef}
                       id="profile-pic"
                       type="file"
                       accept="image/*"

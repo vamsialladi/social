@@ -121,7 +121,7 @@ export const api = {
 
   // Media Upload
   uploadMedia: async (file, category = "") => {
-    if (getMediaKind(file) === "image") {
+    if (getMediaKind(file) === "image" && category.toLowerCase() !== "profile-cover") {
       let analysis;
       try {
         analysis = await analyzeMediaFile(file);

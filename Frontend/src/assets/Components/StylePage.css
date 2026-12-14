@@ -1098,42 +1098,220 @@ textarea.endorsement-form-control {
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.72);
 }
 
-.cover-image-button {
+.cover-banner-trigger {
   position: absolute;
   z-index: 2;
-  top: 16px;
-  display: inline-flex;
-  min-height: 36px;
-  align-items: center;
-  gap: 6px;
-  padding: 0 12px;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.cover-banner-edit-icon {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
   border: 1px solid rgba(255, 255, 255, 0.8);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
   color: #39333a;
+  box-shadow: 0 2px 8px rgba(35, 29, 41, 0.2);
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.cover-banner-trigger:hover .cover-banner-edit-icon {
+  transform: scale(1.06);
+  background: #fff;
+}
+
+.cover-banner-trigger:focus-visible {
+  outline: none;
+}
+
+.cover-banner-trigger:focus-visible .cover-banner-edit-icon {
+  outline: 3px solid #e64c30;
+  outline-offset: 3px;
+}
+
+.cover-banner-trigger:disabled {
+  cursor: wait;
+}
+
+.cover-image-input {
+  display: none;
+}
+
+.cover-image-modal-backdrop {
+  position: fixed;
+  z-index: 1300;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: rgba(12, 12, 16, 0.78);
+  backdrop-filter: blur(3px);
+}
+
+.cover-image-modal {
+  position: fixed;
+  z-index: 1301;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  width: min(1000px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  flex-direction: column;
+  gap: 14px;
+  padding: clamp(14px, 3vw, 24px);
+  overflow: auto;
+  transform: translate(-50%, -50%);
+  border: 1px solid #e5e3e6;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
+}
+
+.cover-image-modal h2 {
+  margin: 0;
+  color: #24212a;
+  font-size: 18px;
+}
+
+.cover-image-modal-preview {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2.7 / 1;
+  min-height: 180px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #101927;
+}
+
+.cinemans-page.is-dark .cover-image-error {
+  background: #3a2826;
+  color: #ffaaa3;
+}
+
+.cover-image-error {
+  margin: 0;
+  padding: 8px 14px;
+  background: #fff1f0;
+  color: #b3261e;
+  font-size: 12px;
+}
+
+.cover-image-selected-name {
+  max-width: min(320px, calc(100vw - 64px));
+  margin: 0;
+  overflow: hidden;
+  color: #555;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.cinemans-page.is-dark .cover-image-selected-name {
+  color: var(--social-dark-muted);
+}
+
+.cover-image-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.cover-image-editor-actions button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid #dcd8de;
+  border-radius: 7px;
+  background: #fff;
+  color: #393640;
   cursor: pointer;
   font: inherit;
-  font-size: 11px;
-  font-weight: 700;
-  box-shadow: 0 2px 8px rgba(35, 29, 41, 0.12);
+  font-size: 12px;
+  font-weight: 650;
 }
 
-.cover-image-button {
-  right: 16px;
+.cover-image-editor-actions .cover-image-save {
+  border-color: #e64c30;
+  background: #e64c30;
+  color: #fff;
 }
 
-.cover-image-button input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  clip-path: inset(50%);
-  white-space: nowrap;
+.cover-image-editor-actions .cover-image-save:hover:not(:disabled) {
+  border-color: #ce3f27;
+  background: #ce3f27;
 }
 
-.cover-image-button:hover {
-  background: #fff;
+.cover-image-editor-actions button:hover:not(:disabled) {
+  background: #f5f3f5;
+}
+
+.cover-image-editor-actions button.cover-image-save:hover:not(:disabled) {
+  background: #ce3f27;
+}
+
+.cover-image-editor-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.cinemans-page.is-dark .cover-image-modal {
+  border-color: var(--social-dark-border);
+  background: var(--social-dark-surface);
+  color: var(--social-dark-text);
+}
+
+.cinemans-page.is-dark .cover-image-modal h2 {
+  color: var(--social-dark-text);
+}
+
+.cinemans-page.is-dark .cover-image-editor-actions button {
+  border-color: var(--social-dark-border);
+  background: var(--social-dark-raised);
+  color: var(--social-dark-text);
+}
+
+.cinemans-page.is-dark .cover-image-editor-actions .cover-image-save {
+  border-color: #e64c30;
+  background: #e64c30;
+  color: #fff;
+}
+
+.cinemans-page.is-dark .cover-image-editor-actions button:hover:not(:disabled) {
+  background: #343640;
+}
+
+.cinemans-page.is-dark .cover-image-editor-actions .cover-image-save:hover:not(:disabled) {
+  background: #ce3f27;
+}
+
+@media (max-width: 600px) {
+  .cover-image-modal-preview {
+    aspect-ratio: 1.6 / 1;
+    min-height: 150px;
+  }
+
+  .cover-image-editor-actions {
+    justify-content: stretch;
+  }
+
+  .cover-image-editor-actions button {
+    flex: 1 1 calc(50% - 8px);
+  }
 }
 
 .artist-cover::before,
@@ -3147,7 +3325,6 @@ textarea.endorsement-form-control {
   gap: 8px;
 }
 
-.profile-post-view-button,
 .profile-post-edit-button,
 .profile-post-edit-actions button,
 .profile-post-delete-button {
@@ -4529,7 +4706,7 @@ textarea.endorsement-form-control {
 
 @media (min-width: 801px) and (max-width: 1100px) {
   .linkedin-navbar .linkedin-nav-item {
-    min-width: 42px;
+    min-width: 46px;
   }
 }
 
@@ -4806,7 +4983,7 @@ textarea.endorsement-form-control {
     grid-template-areas:
       "brand business"
       "navigation navigation"
-      "profile-search ref-search";
+      "profile-search profile-search";
     gap: 8px;
     overflow: visible;
     padding: 10px;
@@ -4843,15 +5020,6 @@ textarea.endorsement-form-control {
     width: 100%;
     height: 36px;
     padding-inline: 8px;
-  }
-
-  .linkedin-navbar .linkedin-refer-search-wrap {
-    grid-area: ref-search;
-    width: 100%;
-  }
-
-  .linkedin-navbar .linkedin-refer-search {
-    height: 36px;
   }
 
   .linkedin-navbar .linkedin-nav-item {
@@ -5551,7 +5719,7 @@ textarea.endorsement-form-control {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 42px;
     grid-template-areas:
       "brand brand menu"
-      "profile-search ref-search ref-search";
+      "profile-search profile-search profile-search";
     gap: 8px;
     overflow: visible;
     padding: 12px 0;
@@ -5576,20 +5744,6 @@ textarea.endorsement-form-control {
     min-width: 0;
     height: 36px;
     flex: 1 1 auto;
-  }
-
-  .linkedin-navbar .linkedin-refer-search-wrap {
-    grid-area: ref-search;
-    display: block;
-    width: 100%;
-    min-width: 0;
-    max-width: none;
-    flex: initial;
-  }
-
-  .linkedin-navbar .linkedin-refer-search {
-    width: 100%;
-    height: 36px;
   }
 
   .linkedin-mobile-menu-toggle {
@@ -5716,7 +5870,7 @@ textarea.endorsement-form-control {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 42px;
     grid-template-areas:
       "brand brand menu"
-      "profile-search ref-search ref-search";
+      "profile-search profile-search profile-search";
     padding: 13px 9px;
   }
 
@@ -5725,13 +5879,12 @@ textarea.endorsement-form-control {
     display: grid;
     width: 100%;
     grid-area: 2 / 1 / 3 / 4;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
     transform: none;
   }
 
-  .cinemans-page .linkedin-search-wrap,
-  .cinemans-page .linkedin-refer-search-wrap {
+  .cinemans-page .linkedin-search-wrap {
     display: flex;
     width: 100%;
     min-width: 0;
@@ -5740,8 +5893,7 @@ textarea.endorsement-form-control {
     grid-area: auto;
   }
 
-  .cinemans-page .linkedin-search-wrap .linkedin-search,
-  .cinemans-page .linkedin-refer-search {
+  .cinemans-page .linkedin-search-wrap .linkedin-search {
     display: flex;
     width: 100%;
     min-width: 0;
@@ -5791,17 +5943,6 @@ textarea.endorsement-form-control {
     flex: 1 1 auto;
   }
 
-  .cinemans-page .linkedin-refer-search-wrap {
-    display: block;
-    width: auto;
-    min-width: 120px;
-    flex: 0 1 170px;
-  }
-
-  .cinemans-page .linkedin-refer-search {
-    width: 100%;
-    height: 36px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -5947,66 +6088,6 @@ textarea.endorsement-form-control {
 
 .cinemans-page.is-dark .profile-page-content .artist-identity-content h2 {
   color: #e5e7eb;
-}
-
-.cinemans-page.is-dark .profile-page-content .profile-user-id {
-  color: #e5e7eb;
-}
-
-.cinemans-page.is-dark .profile-page-content .profile-user-id button {
-  background: #282c33;
-  color: #e5e7eb;
-}
-
-.cinemans-page.is-dark .profile-page-content .profile-post-card {
-  border-color: #393d45;
-  background: #202329;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
-}
-
-.cinemans-page.is-dark .profile-page-content .profile-post-card-header,
-.cinemans-page.is-dark .profile-page-content .profile-post-card-header time,
-.cinemans-page.is-dark .profile-page-content .profile-post-card p,
-.cinemans-page.is-dark .profile-page-content .profile-post-reactions,
-.cinemans-page.is-dark .profile-page-content .profile-post-edit-form label,
-.cinemans-page.is-dark .profile-page-content .profile-post-edit-form small {
-  color: #b3bac5;
-}
-
-.cinemans-page.is-dark .profile-page-content .profile-post-card h4 {
-  color: #f0f2f5;
-}
-
-.cinemans-page.is-dark .profile-page-content .profile-post-reactions {
-  border-top-color: #393d45;
-}
-
-.cinemans-page.is-dark .profile-page-content .profile-post-view-button,
-.cinemans-page.is-dark .profile-page-content .profile-post-edit-button,
-.cinemans-page.is-dark .profile-page-content .profile-post-edit-actions button,
-.cinemans-page.is-dark .profile-page-content .profile-post-delete-button {
-  border-color: #444953;
-  background: #282c33;
-  color: #e5e7eb;
-}
-
-.cinemans-page.is-dark .profile-page-content .profile-post-delete-button {
-  border-color: #6b3b40;
-  color: #fda29b;
-}
-
-.cinemans-page.is-dark .profile-page-content .profile-post-edit-form input,
-.cinemans-page.is-dark .profile-page-content .profile-post-edit-form textarea {
-  border-color: #444953;
-  background: #282c33;
-  color: #e5e7eb;
-  color-scheme: dark;
-}
-
-.cinemans-page.is-dark .profile-page-content .profile-post-edit-actions button[type="submit"] {
-  border-color: #0a66c2;
-  background: #0a66c2;
-  color: #fff;
 }
 
 .cinemans-page.is-dark .profile-page-content {
@@ -6275,10 +6356,7 @@ textarea.endorsement-form-control {
     flex: 1 1 auto;
   }
 
-  .cinemans-page .linkedin-refer-search-wrap {
-    min-width: 110px;
-    flex: 0 1 170px;
-  }
+
 
   .cinemans-page .linkedin-refer-search {
     width: 100%;
@@ -6363,7 +6441,7 @@ textarea.endorsement-form-control {
   }
 }
 
-@media (min-width: 801px) and (max-width: 960px) {
+@media (min-width: 801px) and (max-width: 1055px) {
   .cinemans-page .linkedin-navbar {
     height: auto;
   }
@@ -6396,4 +6474,126 @@ textarea.endorsement-form-control {
     width: 100%;
     flex: none;
   }
+}
+
+.cinemans-page.is-dark {
+  --social-dark-page: #15171b;
+  --social-dark-surface: #202329;
+  --social-dark-raised: #282c33;
+  --social-dark-border: #393d45;
+  --social-dark-text: #e5e7eb;
+  --social-dark-muted: #a4aab4;
+  color-scheme: dark;
+  background-color: var(--social-dark-page);
+  color: var(--social-dark-text);
+}
+
+.cinemans-page.is-dark :is(
+  .profile-page-content,
+  .artist-content,
+  .artist-profile,
+  .social-casting-page,
+  .settings-page,
+  .calendar-page,
+  .home-page,
+  .network-page,
+  .messages-page,
+  .notifications-page,
+  .opportunities-page,
+  .article-page
+) {
+  background-color: var(--social-dark-page);
+  color: var(--social-dark-text);
+}
+
+.cinemans-page.is-dark :is(
+  [class*="card"],
+  [class*="panel"],
+  [class*="modal"],
+  [class*="dialog"],
+  [class*="popover"],
+  [class*="dropdown"],
+  [class*="composer"],
+  [class*="editor"],
+  [role="dialog"],
+  [role="menu"],
+  [role="listbox"]
+) {
+  border-color: var(--social-dark-border);
+  background-color: var(--social-dark-surface);
+  color: var(--social-dark-text);
+}
+
+.cinemans-page.is-dark :is(h1, h2, h3, h4, h5, h6, label, legend, th) {
+  color: var(--social-dark-text);
+}
+
+.cinemans-page.is-dark :is(input, textarea, select) {
+  border-color: #444953;
+  background-color: var(--social-dark-raised);
+  color: var(--social-dark-text);
+  color-scheme: dark;
+}
+
+.cinemans-page.is-dark :is(input, textarea)::placeholder {
+  color: var(--social-dark-muted);
+  opacity: 1;
+}
+
+.cinemans-page.is-dark form:not([class*="search"]):not([class*="filter"]) {
+  background-color: var(--social-dark-surface);
+  color: var(--social-dark-text);
+}
+
+.cinemans-page.is-dark .endorsement-form-dialog {
+  border-color: #393d45;
+  background: #202329;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .endorsement-form-header {
+  border-color: #393d45;
+  background: rgba(32, 35, 41, 0.96);
+}
+
+.cinemans-page.is-dark .endorsement-form-header h2,
+.cinemans-page.is-dark .endorsement-form-section h3,
+.cinemans-page.is-dark .endorsement-form-field,
+.cinemans-page.is-dark .response-request-person strong {
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .endorsement-form-body {
+  background: #202329;
+}
+
+.cinemans-page.is-dark .endorsement-form-intro,
+.cinemans-page.is-dark .response-request-list,
+.cinemans-page.is-dark .response-request-person {
+  border-color: #393d45;
+  background: #282c33;
+  color: #c3c8d0;
+}
+
+.cinemans-page.is-dark .response-request-person small,
+.cinemans-page.is-dark .endorsement-form-image-empty {
+  color: #a4aab4;
+}
+
+.cinemans-page.is-dark .endorsement-form-control {
+  border-color: #444953;
+  background: #282c33;
+  color: #e5e7eb;
+  color-scheme: dark;
+}
+
+.cinemans-page.is-dark .endorsement-form-control[readonly] {
+  background: #202329;
+  color: #c3c8d0;
+}
+
+.cinemans-page.is-dark .endorsement-form-actions .secondary-button {
+  border-color: #59616d;
+  background: #30353d;
+  color: #e5e7eb;
 }

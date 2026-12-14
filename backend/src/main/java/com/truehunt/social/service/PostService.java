@@ -910,6 +910,7 @@ public class PostService {
                 .orElseThrow(() -> new ResourceNotFoundException("Post", "id", id));
 
         String identity = resolveCommentIdentity(userEmail);
+        ensureCommentingAllowed(post, identity);
         ProfileEntity authorProfile = findCurrentProfileSafely(identity);
 
         post.addComment(
@@ -1053,6 +1054,7 @@ public class PostService {
         PostEntity post = postRepository.findById(numericId)
                 .orElseThrow(() -> new ResourceNotFoundException("Post", "id", postId));
         String identity = resolveCommentIdentity(userIdentity);
+        ensureCommentingAllowed(post, identity);
         ProfileEntity authorProfile = findCurrentProfileSafely(identity);
         if (!post.addReply(
                 commentId,
@@ -1786,6 +1788,12 @@ public class PostService {
         if (settingsService != null) {
             boolean likeCountEnabled = settingsService.isLikeCountEnabledForAuthor(post.getAuthorId());
             boolean shareCountEnabled = settingsService.isShareCountEnabledForAuthor(post.getAuthorId());
+            String postAuthorId = post.getAuthorId() != null ? post.getAuthorId().trim() : "";
+            boolean commentingAllowed = isAuthor
+                    || postAuthorId.isBlank()
+                    || isPostingAndCommentingAllowed(postAuthorId, null);
+            dto.put("commentsDisabled", !commentingAllowed);
+            dto.put("canComment", commentingAllowed);
 
             if (isAuthor) {
                 // Original user ALWAYS sees the like and share counts
@@ -1819,6 +1827,8 @@ public class PostService {
             dto.put("showSharesCount", true);
             dto.put("likeCountDisabled", false);
             dto.put("shareCountDisabled", false);
+            dto.put("commentsDisabled", false);
+            dto.put("canComment", true);
         }
         return dto;
     }
@@ -1948,6 +1958,16 @@ public class PostService {
             }
         }
         return set;
+    }
+
+    private void ensureCommentingAllowed(PostEntity post, String actorIdentity) {
+        if (post == null || settingsService == null || isAuthorOfPost(post, actorIdentity)) {
+            return;
+        }
+        String postAuthorId = post.getAuthorId() != null ? post.getAuthorId().trim() : "";
+        if (!postAuthorId.isBlank() && !isPostingAndCommentingAllowed(postAuthorId, null)) {
+            throw new BadRequestException("Comments are turned off for this user's posts.");
+        }
     }
 
     private boolean isPostingAndCommentingAllowed(String userIdentifier, ProfileEntity profile) {

@@ -14,7 +14,7 @@
   --opp-ink: #191919;
   --opp-muted: #727272;
   --opp-line: #e4e1dc;
-  --opp-accent: #a33b2f;
+  --opp-accent: #e64c30;
   position: relative;
   width: min(940px, 100%);
   max-height: calc(100vh - 56px);
@@ -482,7 +482,7 @@
 }
 
 .opportunity-continue-button:hover {
-  background: #872d23;
+  background: #ce3f27;
 }
 
 .opportunity-continue-button:disabled {

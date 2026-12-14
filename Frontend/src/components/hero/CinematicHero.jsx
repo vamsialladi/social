@@ -1,10 +1,20 @@
-import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles } from 'lucide-react';
-import RotatingGlobe from './RotatingGlobe';
-import FilmStrip3D from './FilmStrip3D';
-import CraftCarousel from './CraftCarousel';
+import { Sparkles, ChevronLeft, ChevronRight, ArrowRight } from 'lucide-react';
+import CRAFT_ADDITIONAL_IMAGES, { getCraftIndustryImages } from './craftImages';
 import './CinematicHero.css';
+
+const FILM_INDUSTRIES = ['Tollywood', 'Bollywood', 'Hollywood', 'Kollywood', 'Sandalwood'];
+
+function getCraftGallery(craft, industry) {
+  const industryImages = getCraftIndustryImages(craft.name, industry);
+  if (industryImages.length > 0) return industryImages;
+
+  return [
+    { person: craft.name, image: craft.image },
+    ...(CRAFT_ADDITIONAL_IMAGES[craft.name] || []),
+  ].filter((photo) => photo.image);
+}
 
 const CINEMA_24_CRAFTS = [
   {
@@ -236,11 +246,11 @@ const CINEMA_24_CRAFTS = [
 export default function CinematicHero() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [photoSlideIndex, setPhotoSlideIndex] = useState(0);
-  const [isCardVisible, setIsCardVisible] = useState(false);
+  const [selectedIndustry, setSelectedIndustry] = useState(() => {
+    const savedIndustry = localStorage.getItem('truehunt_language');
+    return FILM_INDUSTRIES.includes(savedIndustry) ? savedIndustry : 'Tollywood';
+  });
   const initialRotationOffset = Math.PI / 2;
-  const [rotationOffset, setRotationOffset] = useState(initialRotationOffset);
-  const [stageSize, setStageSize] = useState({ width: 1000, height: 520 });
-  const stageRef = useRef(null);
   const navigate = useNavigate();
   const N = CINEMA_24_CRAFTS.length;
 
@@ -252,8 +262,6 @@ export default function CinematicHero() {
     startAngle: initialRotationOffset
   });
   const animFrameId = useRef(null);
-  const cardHideTimeoutRef = useRef(null);
-
   useEffect(() => {
     const slideshowTimer = window.setInterval(() => {
       setPhotoSlideIndex((index) => index + 1);
@@ -262,12 +270,14 @@ export default function CinematicHero() {
     return () => window.clearInterval(slideshowTimer);
   }, []);
 
-  const revealCard = useCallback(() => {
-    setIsCardVisible(true);
-    window.clearTimeout(cardHideTimeoutRef.current);
-    cardHideTimeoutRef.current = window.setTimeout(() => {
-      setIsCardVisible(false);
-    }, 5000);
+  useEffect(() => {
+    const handleIndustryChange = (event) => {
+      const { language } = event.detail || {};
+      if (FILM_INDUSTRIES.includes(language)) setSelectedIndustry(language);
+    };
+
+    window.addEventListener('truehunt-language-changed', handleIndustryChange);
+    return () => window.removeEventListener('truehunt-language-changed', handleIndustryChange);
   }, []);
 
   // Smooth ease-out animation step for user navigation
@@ -287,14 +297,11 @@ export default function CinematicHero() {
         
         const nextAngle = animRef.current.startAngle + (animRef.current.targetAngle - animRef.current.startAngle) * ease;
         animRef.current.currentAngle = nextAngle;
-        setRotationOffset(nextAngle);
-
         if (progress < 1) {
           animFrameId.current = requestAnimationFrame(step);
         } else {
           animRef.current.animating = false;
           animRef.current.currentAngle = animRef.current.targetAngle;
-          setRotationOffset(animRef.current.targetAngle);
         }
       };
 
@@ -303,66 +310,35 @@ export default function CinematicHero() {
   }, []);
 
   useEffect(() => {
+    const craftRotationTimer = window.setInterval(() => {
+      setCurrentIndex((index) => (index + 1) % N);
+      animateToAngle(animRef.current.targetAngle - (2 * Math.PI) / N);
+    }, 5 * 1000);
+
+    return () => window.clearInterval(craftRotationTimer);
+  }, [N, animateToAngle]);
+
+  useEffect(() => {
     return () => {
       if (animFrameId.current) cancelAnimationFrame(animFrameId.current);
-      window.clearTimeout(cardHideTimeoutRef.current);
     };
-  }, []);
-
-  useLayoutEffect(() => {
-    const stage = stageRef.current;
-    if (!stage) return undefined;
-
-    const updateStageSize = (width, height) => {
-      const nextSize = {
-        width: Math.max(1, Math.round(width / 8) * 8),
-        height: Math.max(1, Math.round(height / 8) * 8),
-      };
-      setStageSize((currentSize) => (
-        currentSize.width === nextSize.width && currentSize.height === nextSize.height
-          ? currentSize
-          : nextSize
-      ));
-    };
-
-    const observer = new ResizeObserver(([entry]) => {
-      updateStageSize(entry.contentRect.width, entry.contentRect.height);
-    });
-    observer.observe(stage);
-    updateStageSize(stage.clientWidth, stage.clientHeight);
-
-    return () => observer.disconnect();
   }, []);
 
   // ONLY move when the user clicks the Left button
   const handlePrev = useCallback(() => {
-    revealCard();
     const nextIdx = (currentIndex - 1 + N) % N;
     setCurrentIndex(nextIdx);
     const targetAngle = animRef.current.targetAngle + (2 * Math.PI) / N;
     animateToAngle(targetAngle);
-  }, [currentIndex, N, animateToAngle, revealCard]);
+  }, [currentIndex, N, animateToAngle]);
 
   // ONLY move when the user clicks the Right button
   const handleNext = useCallback(() => {
-    revealCard();
     const nextIdx = (currentIndex + 1) % N;
     setCurrentIndex(nextIdx);
     const targetAngle = animRef.current.targetAngle - (2 * Math.PI) / N;
     animateToAngle(targetAngle);
-  }, [currentIndex, N, animateToAngle, revealCard]);
-
-  // Move when user clicks a specific craft indicator or miniature frame
-  const handleSelectCraft = useCallback((targetIndex) => {
-    revealCard();
-    let diff = targetIndex - currentIndex;
-    if (diff > N / 2) diff -= N;
-    if (diff < -N / 2) diff += N;
-    
-    setCurrentIndex(targetIndex);
-    const targetAngle = animRef.current.targetAngle - diff * ((2 * Math.PI) / N);
-    animateToAngle(targetAngle);
-  }, [currentIndex, N, animateToAngle, revealCard]);
+  }, [currentIndex, N, animateToAngle]);
 
   // Open the talent directory filtered to the selected craft.
   const handleCraftClick = useCallback((craft) => {
@@ -398,44 +374,192 @@ export default function CinematicHero() {
           </h1>
         </header>
 
-        {/* Center Stage: 3D Earth Globe + Orbiting Golden Film Strip with Circular Craft Images */}
-        <div className="cinematic-stage-arena" ref={stageRef}>
-          
-          {/* Central 3D Earth Globe (Rotates continuously on vertical axis) */}
-          <div className="globe-center-pod">
-            <RotatingGlobe
-              size={Math.floor(Math.min(
-                600,
-                stageSize.width * (stageSize.width <= 640 ? 0.74 : 0.66),
-                stageSize.height * 0.99,
-              ))}
-              isRotating={true}
-            />
-          </div>
+        {/* Center Stage: Cinematic Craft Showcase */}
+        <div className="cinematic-stage-arena">
+          {(() => {
+            const currentCraft = CINEMA_24_CRAFTS[currentIndex];
+            const craftGallery = getCraftGallery(currentCraft, selectedIndustry);
+            const currentPhoto = craftGallery[photoSlideIndex % craftGallery.length];
+            return (
+              <div className="craft-showcase-wrapper">
+                <style>{`
+                  .director-hero {
+                    width: 100%;
+                    min-height: 480px;
+                    display: grid;
+                    grid-template-columns: 58% 42%;
+                    align-items: center;
+                    gap: 16px;
+                  }
 
-          {/* Golden 3D Revolving Cinema Film Reel with Circular Miniatures */}
-          <FilmStrip3D
-            crafts={CINEMA_24_CRAFTS}
-            rotationOffset={rotationOffset}
-            photoSlideIndex={photoSlideIndex}
-            onSelectCraft={handleSelectCraft}
-            onCraftClick={handleCraftClick}
-            width={stageSize.width}
-            height={stageSize.height}
-          />
+                  .craft-showcase-wrapper .craft-showcase-nav {
+                    width: 52px;
+                    height: 52px;
+                    border: 1.5px solid rgba(245, 185, 66, 0.55);
+                    background: rgba(15, 15, 20, 0.78);
+                    color: #FDE68A;
+                    box-shadow: 0 0 18px rgba(245, 185, 66, 0.25);
+                    animation: arrowPulseGlow 2.4s ease-in-out infinite;
+                  }
 
-          {/* Front 3 Craft Showcase Cards with Circular Images (Moves ONLY on Left/Right Click) */}
-          <CraftCarousel
-            crafts={CINEMA_24_CRAFTS}
-            currentIndex={currentIndex}
-            photoSlideIndex={photoSlideIndex}
-            isCardVisible={isCardVisible}
-            onPrev={handlePrev}
-            onNext={handleNext}
-            onSelectCraft={handleSelectCraft}
-            onCraftClick={handleCraftClick}
-          />
+                  .craft-showcase-wrapper .craft-showcase-nav-prev {
+                    left: -64px;
+                  }
 
+                  .craft-showcase-wrapper .craft-showcase-nav-next {
+                    right: -64px;
+                  }
+
+                  .craft-showcase-wrapper .craft-showcase-nav:hover {
+                    background: rgba(245, 185, 66, 0.28);
+                    border-color: #F5B942;
+                    box-shadow: 0 0 28px rgba(245, 185, 66, 0.6);
+                    transform: translateY(-50%) scale(1.12);
+                  }
+
+                  @keyframes arrowPulseGlow {
+                    0%, 100% {
+                      box-shadow: 0 0 14px rgba(245, 185, 66, 0.22);
+                    }
+                    50% {
+                      box-shadow: 0 0 26px rgba(245, 185, 66, 0.5);
+                    }
+                  }
+
+                  @media (max-width: 1320px) {
+                    .craft-showcase-wrapper .craft-showcase-nav-prev {
+                      left: 10px;
+                    }
+                    .craft-showcase-wrapper .craft-showcase-nav-next {
+                      right: 10px;
+                    }
+                  }
+
+                  .director-image {
+                    height: 480px;
+                    overflow: hidden;
+                    border-radius: 18px;
+                    border: 1.5px solid rgba(245, 185, 66, 0.35);
+                    box-shadow: 0 18px 45px rgba(0, 0, 0, 0.65), 0 0 28px rgba(245, 185, 66, 0.14);
+                  }
+
+                  .director-image img {
+                    width: 100%;
+                    height: 100%;
+                    object-fit: cover;
+                    object-position: 50% 15%;
+                    image-rendering: -webkit-optimize-contrast;
+                    filter: contrast(1.06) saturate(1.06) brightness(1.02);
+                    -webkit-mask-image: linear-gradient(to right, black 82%, transparent 100%);
+                    mask-image: linear-gradient(to right, black 82%, transparent 100%);
+                  }
+
+                  .director-content {
+                    padding: 24px 20px;
+                    text-align: center;
+                    display: flex;
+                    flex-direction: column;
+                    align-items: center;
+                  }
+
+                  .clapperboard {
+                    font-size: 64px;
+                    line-height: 1;
+                    margin-bottom: 10px;
+                    filter: drop-shadow(0 0 15px #eaa53d);
+                  }
+
+                  .director-content h1 {
+                    font-family: Georgia, serif;
+                    font-size: clamp(34px, 4.2vw, 62px);
+                    color: #f9c46b;
+                    letter-spacing: 4px;
+                    text-transform: uppercase;
+                    text-shadow: 0 0 25px #a55c14;
+                    margin: 0;
+                  }
+
+                  .director-content h3 {
+                    color: #fff1d9;
+                    font-size: 14px;
+                    letter-spacing: 4px;
+                    text-transform: uppercase;
+                    margin-top: 12px;
+                  }
+
+                  .director-content blockquote {
+                    margin-top: 24px;
+                    color: #eee0d0;
+                    font-family: Georgia, serif;
+                    font-size: 18px;
+                    font-style: italic;
+                    line-height: 1.6;
+                  }
+
+                  @media (max-width: 900px) {
+                    .director-hero {
+                      grid-template-columns: 1fr;
+                    }
+
+                    .director-image {
+                      height: 340px;
+                    }
+
+                    .director-content {
+                      padding: 20px 10px;
+                    }
+                  }
+                `}</style>
+
+                <button
+                  type="button"
+                  className="craft-showcase-nav craft-showcase-nav-prev"
+                  onClick={handlePrev}
+                  aria-label="Previous craft"
+                >
+                  <ChevronLeft size={26} />
+                </button>
+
+                <main className="director-hero">
+                  <div className="director-image">
+                    <img
+                      key={currentPhoto.image}
+                      src={currentPhoto.image}
+                      alt={`${currentPhoto.person || currentCraft.name} — ${currentCraft.name}`}
+                    />
+                  </div>
+
+                  <section className="director-content">
+                    <h1>{currentCraft.name}</h1>
+
+                    <h3>{currentCraft.tagline}</h3>
+
+                    <blockquote>“{currentCraft.desc}”</blockquote>
+
+                    <div className="craft-showcase-actions" style={{ marginTop: '24px' }}>
+                      <button
+                        type="button"
+                        className="craft-showcase-cta"
+                        onClick={() => handleCraftClick(currentCraft)}
+                      >
+                        <span>Explore {currentCraft.shortName}</span>
+                        <ArrowRight size={16} />
+                      </button>
+                    </div>
+                  </section>
+                </main>
+
+                <button
+                  type="button"
+                  className="craft-showcase-nav craft-showcase-nav-next"
+                  onClick={handleNext}
+                  aria-label="Next craft"
+                >
+                  <ChevronRight size={26} />
+                </button>
+              </div>
+            );
+          })()}
         </div>
       </div>
     </section>

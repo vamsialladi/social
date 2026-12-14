@@ -1110,6 +1110,27 @@ class NewFrontendFeaturesContractIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         assertTrue(feedForB.contains("Post 2 when notifications are STOPPED"), "Post 2 must still show to everyone");
+        for (var postNode : objectMapper.readTree(feedForB).path("data")) {
+            if (post2Id.equals(postNode.path("id").asText())) {
+                assertTrue(postNode.path("commentsDisabled").asBoolean());
+                assertFalse(postNode.path("canComment").asBoolean());
+            }
+        }
+
+        // Another user cannot comment on User A's posts while Posting and commenting is OFF
+        mockMvc.perform(post("/api/posts/" + post2Id + "/comments")
+                        .header("Authorization", "Bearer " + userBToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"Should be blocked\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.message").value("Comments are turned off for this user's posts."));
+
+        mockMvc.perform(post("/api/posts/" + post1Id + "/comments")
+                        .header("Authorization", "Bearer " + userCToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"Stranger should also be blocked\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.message").value("Comments are turned off for this user's posts."));
 
         String feedForC = mockMvc.perform(get("/api/posts")
                         .header("Authorization", "Bearer " + userCToken))
@@ -1311,7 +1332,7 @@ class NewFrontendFeaturesContractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.notifications.posting").value(true));
 
-        // 4. Vamsi (the Post Author) turns posting and commenting notifications OFF
+        // 4. Vamsi (the Post Author) turns posting and commenting OFF
         mockMvc.perform(patch("/api/settings/notifications")
                         .header("Authorization", "Bearer " + vamsiToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -1328,12 +1349,13 @@ class NewFrontendFeaturesContractIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString()).path("data").size();
 
-        // Friend A comments while Vamsi (Post Author) has posting notifications disabled
+        // Friend A cannot comment while Vamsi (Post Author) has posting and commenting disabled
         mockMvc.perform(post("/api/posts/" + postId + "/comments")
                         .header("Authorization", "Bearer " + friendAToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"content\":\"Third comment while post author disabled notifications\"}"))
-                .andExpect(status().isOk());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.message").value("Comments are turned off for this user's posts."));
 
         // Verify NO notifications sent to Vamsi or Friend B
         int vamsiNotifsAfterAuthorOff = objectMapper.readTree(mockMvc.perform(get("/api/notifications")
@@ -1345,8 +1367,8 @@ class NewFrontendFeaturesContractIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString()).path("data").size();
 
-        assertEquals(vamsiNotifsBeforeAuthorOff, vamsiNotifsAfterAuthorOff, "Vamsi should not receive comment notifications when Vamsi stopped posting notifications");
-        assertEquals(friendBNotifsBeforeAuthorOff, friendBNotifsAfterAuthorOff, "Friend B should not receive comment notifications when post author Vamsi stopped posting notifications");
+        assertEquals(vamsiNotifsBeforeAuthorOff, vamsiNotifsAfterAuthorOff, "Vamsi should not receive comment notifications when Vamsi stopped posting and commenting");
+        assertEquals(friendBNotifsBeforeAuthorOff, friendBNotifsAfterAuthorOff, "Friend B should not receive comment notifications when post author Vamsi stopped posting and commenting");
 
         // 5. Vamsi turns posting notifications back ON
         mockMvc.perform(patch("/api/settings/notifications")
@@ -2100,8 +2122,8 @@ class NewFrontendFeaturesContractIntegrationTest {
             }
         }
 
-        // 6. Main Creator creates a group "Boss": Connected Fan (connected + follows Main Creator) can be added,
-        //    whereas a connection who does NOT follow Main Creator cannot be added.
+        // 6. Main Creator creates a group "Boss": Connected Fan (follower) and Connection Only (connection) can both be added,
+        //    whereas an unrelated user who is neither a connection nor a follower cannot be added.
         String groupRes = mockMvc.perform(post("/api/connections/groups")
                         .header("Authorization", "Bearer " + mainToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -2138,7 +2160,67 @@ class NewFrontendFeaturesContractIntegrationTest {
                         .header("Authorization", "Bearer " + mainToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"memberProfileIds\":[\"" + nonFollowerPublicId + "\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.followerCount").value(2));
+
+        String strangerEmail = "follow.stranger." + seed + "@truehunt.in";
+        String strangerToken = registerAndGetToken("Stranger User", strangerEmail, "91555" + String.format("%05d", ((seed + 4) % 80000) + 10000));
+        String strangerPublicId = objectMapper.readTree(mockMvc.perform(get("/api/profiles/me")
+                        .header("Authorization", "Bearer " + strangerToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data").path("userId").asText();
+
+        mockMvc.perform(post("/api/connections/groups/" + groupId + "/members")
+                        .header("Authorization", "Bearer " + mainToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"memberProfileIds\":[\"" + strangerPublicId + "\"]}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error.message").value("You can add only users who follow you to this group."));
+                .andExpect(jsonPath("$.error.message").value("You can add only your connections or your followers to this group."));
+    }
+
+    @Test
+    void bannerFollowAppearsInCreatorsBannerAndFollowersList() throws Exception {
+        long seed = System.nanoTime();
+        String ownerEmail = "banner.owner." + seed + "@truehunt.in";
+        String followerEmail = "banner.follower." + seed + "@truehunt.in";
+        String ownerToken = registerAndGetToken("cc aa", ownerEmail, "91666" + String.format("%05d", (seed % 80000) + 10000));
+        String followerToken = registerAndGetToken("Banner Fan", followerEmail, "91666" + String.format("%05d", ((seed + 1) % 80000) + 10000));
+
+        String followerPublicId = objectMapper.readTree(mockMvc.perform(get("/api/profiles/me")
+                        .header("Authorization", "Bearer " + followerToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data").path("userId").asText();
+
+        String createdPageRes = mockMvc.perform(post("/api/connections/groups/organization-pages")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Boss\",\"publicUrl\":\"Boss Company\",\"website\":\"https://boss\",\"industry\":\"Telugu\",\"tagline\":\"Tag\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.publicUrl").value("Boss-Company"))
+                .andReturn().getResponse().getContentAsString();
+        String pageId = objectMapper.readTree(createdPageRes).path("data").path("id").asText();
+
+        mockMvc.perform(post("/api/connections/groups/" + pageId + "/follow")
+                        .header("Authorization", "Bearer " + followerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.isFollowing").value(true))
+                .andExpect(jsonPath("$.data.followerCount").value(1));
+
+        String ownerPagesRes = mockMvc.perform(get("/api/connections/groups/organization-pages")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        var ownerPageNode = objectMapper.readTree(ownerPagesRes).path("data").get(0);
+        assertEquals(1, ownerPageNode.path("followerCount").asInt());
+        assertEquals(followerPublicId, ownerPageNode.path("followerUserIds").get(0).asText());
+        assertEquals("Banner Fan", ownerPageNode.path("followerNames").get(0).asText());
+        assertEquals("Banner Fan", ownerPageNode.path("followerProfiles").get(0).path("name").asText());
+
+        String ownerFollowersRes = mockMvc.perform(get("/api/connections/followers")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        var ownerFollowers = objectMapper.readTree(ownerFollowersRes).path("data");
+        assertEquals(1, ownerFollowers.size());
+        assertEquals(followerPublicId, ownerFollowers.get(0).path("userId").asText());
+        assertEquals("Banner Fan", ownerFollowers.get(0).path("name").asText());
     }
 }

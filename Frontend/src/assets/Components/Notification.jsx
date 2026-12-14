@@ -164,7 +164,10 @@ function Notifications({
           }}
         >
           <div className="notifications-profile-cover">
-            <ProfileBanner variant="card" />
+            <ProfileBanner
+              variant="card"
+              imageUrl={profileDetails.coverImageUrl || profileDetails.coverImage || ''}
+            />
           </div>
           <div className="notifications-profile-content">
             <div className="notifications-avatar" aria-hidden="true">

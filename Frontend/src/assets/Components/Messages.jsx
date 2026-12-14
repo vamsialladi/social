@@ -336,7 +336,7 @@ function Messages({
   const attachmentInputRef = useRef(null)
   const emojiPickerRef = useRef(null)
   const conversationMenuRef = useRef(null)
-  const previousInboxRequest = useRef(resetToInboxRequest)
+  const previousInboxRequestRef = useRef(resetToInboxRequest)
   const autoReadAttemptRef = useRef({ conversationId: null, attempted: false })
 
   const currentUser = useMemo(() => readStoredUser(), [])
@@ -620,9 +620,9 @@ function Messages({
   ])
 
   useEffect(() => {
-    if (previousInboxRequest.current === resetToInboxRequest) return
+    if (previousInboxRequestRef.current === resetToInboxRequest) return
 
-    previousInboxRequest.current = resetToInboxRequest
+    previousInboxRequestRef.current = resetToInboxRequest
     setSelectedId(null)
     setIsMobileDetailOpen(false)
     setIsDesktopChatOpen(false)

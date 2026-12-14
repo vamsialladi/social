@@ -1022,6 +1022,37 @@ html {
   --home-line: #393d45;
 }
 
+.cinemans-page.is-dark .home-page :is(.home-post-comment, .home-post-comment-composer) {
+  background: #282c33;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .home-page .home-opportunity-type-menu {
+  border-color: #393d45;
+  background: #202329;
+}
+
+.cinemans-page.is-dark .home-page .home-opportunity-type-menu button {
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .home-page .home-opportunity-type-menu button:hover,
+.cinemans-page.is-dark .home-page .home-opportunity-type-menu button:focus-visible {
+  background: #30353d;
+}
+
+.cinemans-page.is-dark .home-page :is(.home-post-comment-body small, .home-post-reply small) {
+  color: #a4aab4;
+}
+
+.cinemans-page.is-dark .home-page :is(.home-post-comment-actions button, .home-post-reply-actions button) {
+  color: #c3c8d0;
+}
+
+.cinemans-page.is-dark .home-page .home-post-replies {
+  border-color: #444953;
+}
+
 .cinemans-page.is-dark .home-page :is(.home-profile-content > .home-profile-headline,
   .home-profile-tags span,
   .home-composer-actions button,
@@ -1309,16 +1340,26 @@ html {
   background: #202329;
 }
 
-.cinemans-page.is-dark .home-promotion-button,
-.cinemans-page.is-dark .home-opportunity-button {
+.cinemans-page.is-dark .home-promotion-button {
   border-color: #444953;
   background: #282c33;
   color: #e5e7eb;
 }
 
-.cinemans-page.is-dark .home-promotion-button:hover,
-.cinemans-page.is-dark .home-opportunity-button:hover {
+.cinemans-page.is-dark .home-promotion-button:hover {
   border-color: #59616d;
   background: #30353d;
+  color: #fff;
+}
+
+.cinemans-page.is-dark .home-opportunity-button {
+  border-color: #e64c30;
+  background: #e64c30;
+  color: #fff;
+}
+
+.cinemans-page.is-dark .home-opportunity-button:hover {
+  border-color: #ce3f27;
+  background: #ce3f27;
   color: #fff;
 }

@@ -344,7 +344,7 @@ export default function OpportunitiesPage({ onClose, onPublish, initialData, isE
           <span className="opportunity-title-icon"><Film size={20} aria-hidden="true" /></span>
           <div>
             <span className="opportunity-eyebrow">CASTING CALL</span>
-            <h1 id="opportunity-wizard-title">{isEditing ? 'Edit casting call' : 'Share a casting call'}</h1>
+            <h1 id="opportunity-wizard-title">{isEditing ? 'Edit casting call' : 'Share an opportunity'}</h1>
           </div>
         </div>
         <div className="opportunity-progress" aria-label={`Step ${step} of 5`}>

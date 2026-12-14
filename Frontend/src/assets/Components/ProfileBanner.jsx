@@ -1,20 +1,12 @@
-import trueHuntBannerImage from '../truehunt-banner-new.png'
 import './ProfileBanner.css'
 
-function ProfileBanner({ variant = 'card' }) {
+function ProfileBanner({ variant = 'card', imageUrl = '' }) {
   return (
     <div
-      className={`profile-banner profile-banner--${variant}`}
+      className={`profile-banner profile-banner--${variant}${imageUrl ? ' profile-banner--custom' : ''}`}
       aria-hidden="true"
     >
-      <img
-        src={trueHuntBannerImage}
-        alt="TrueHunt Banner"
-        className="profile-banner-image"
-      />
-      <span className="profile-banner-brand sr-only">
-        <span>TrueHunt</span>
-      </span>
+      {imageUrl && <img src={imageUrl} alt="" className="profile-banner-image" />}
     </div>
   )
 }

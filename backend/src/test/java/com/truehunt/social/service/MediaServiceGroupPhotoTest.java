@@ -10,8 +10,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -65,6 +67,16 @@ class MediaServiceGroupPhotoTest {
         MockMultipartFile file = new MockMultipartFile("file", "profile.bmp", "image/bmp", new byte[]{1, 2, 3});
 
         assertThrows(BadRequestException.class, () -> service.uploadFile(file, "profile-image"));
+    }
+
+    @Test
+    void acceptsProfileCoversWithoutRunningContentSafetyScan() {
+        MediaService service = createService();
+        Map<String, Object> result = service.uploadFile(imageFile(3), "profile-cover");
+
+        assertTrue(String.valueOf(result.get("url")).startsWith("data:image/jpeg;base64,"));
+        assertEquals("profile-cover", result.get("category"));
+        verify(contentSafetyService, never()).checkImage(any(byte[].class));
     }
 
     @Test

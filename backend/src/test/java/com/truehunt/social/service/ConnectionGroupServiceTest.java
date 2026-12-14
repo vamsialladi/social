@@ -189,6 +189,41 @@ class ConnectionGroupServiceTest {
     }
 
     @Test
+    void organizationPageNormalizesSpacesInPublicUrlAndRejectsInvalidSlugs() {
+        ConnectionGroupRepository groups = mock(ConnectionGroupRepository.class);
+        UserAccountRepository accounts = mock(UserAccountRepository.class);
+        ConnectionService connections = mock(ConnectionService.class);
+        UserAccountEntity owner = account(1L, "owner@example.com", "owner-id");
+        owner.setName("Page owner");
+        when(accounts.findByEmail("owner@example.com")).thenReturn(Optional.of(owner));
+        when(groups.findAllByOwnerIdOrderByCreatedAtDesc("owner-id")).thenReturn(List.of());
+        when(groups.save(any(ConnectionGroupEntity.class))).thenAnswer(invocation -> {
+            ConnectionGroupEntity savedPage = invocation.getArgument(0);
+            savedPage.setId(15L);
+            return savedPage;
+        });
+        ConnectionGroupService service = service(groups, accounts, connections);
+
+        Map<String, Object> created = service.createOrganizationPage(
+                "owner@example.com",
+                "Boss",
+                "Boss Company",
+                "https://boss",
+                "Telugu",
+                "rfccrcecw",
+                "",
+                "");
+
+        assertEquals("Boss-Company", created.get("publicUrl"));
+        assertEquals("https://boss", created.get("website"));
+
+        assertThrows(BadRequestException.class, () -> service.createOrganizationPage(
+                "owner@example.com", "Boss", "a", "", "Telugu", "", "", ""));
+        assertThrows(BadRequestException.class, () -> service.createOrganizationPage(
+                "owner@example.com", "Boss", "bad@url", "", "Telugu", "", "", ""));
+    }
+
+    @Test
     void organizationPagePostsAreVisibleToOtherAccounts() {
         ConnectionGroupRepository groups = mock(ConnectionGroupRepository.class);
         ConnectionGroupPostRepository posts = mock(ConnectionGroupPostRepository.class);
@@ -668,7 +703,7 @@ class ConnectionGroupServiceTest {
     }
 
     @Test
-    void groupOwnerCanAddOnlyUsersWhoFollowThem() {
+    void groupOwnerCanAddConnectionsAndTheirFollowers() {
         ConnectionGroupRepository groups = mock(ConnectionGroupRepository.class);
         UserAccountRepository accounts = mock(UserAccountRepository.class);
         ConnectionService connections = mock(ConnectionService.class);
@@ -677,19 +712,21 @@ class ConnectionGroupServiceTest {
         group.setId(7L);
         group.setOwnerId("owner-id");
         group.setName("Film crew");
-        group.setMemberProfileIds(List.of("existing-member", "follower-id"));
+        group.setMemberProfileIds(List.of("existing-member", "connected-id"));
         when(accounts.findByEmail("owner@example.com")).thenReturn(Optional.of(owner));
         when(groups.findByIdAndOwnerId(7L, "owner-id")).thenReturn(Optional.of(group));
+        when(connections.getConnectedProfiles("owner@example.com")).thenReturn(List.of(
+                Map.of("userId", "connected-id", "email", "connected@example.com")));
         when(connections.getFollowers("owner@example.com")).thenReturn(List.of(
                 Map.of("userId", "follower-id", "email", "follower@example.com")));
         when(groups.save(any(ConnectionGroupEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Map<String, Object> updated = service(groups, accounts, connections)
-                .addMembers("owner@example.com", 7L, List.of("follower@example.com"));
+                .addMembers("owner@example.com", 7L, List.of("connected@example.com", "follower-id"));
 
         assertEquals(List.of("existing-member"), updated.get("memberProfileIds"));
-        assertEquals(List.of("follower-id"), updated.get("followerUserIds"));
-        assertEquals(1, updated.get("followerCount"));
+        assertEquals(List.of("connected-id", "follower-id"), updated.get("followerUserIds"));
+        assertEquals(2, updated.get("followerCount"));
         verify(groups).save(group);
     }
 
@@ -709,7 +746,7 @@ class ConnectionGroupServiceTest {
     }
 
     @Test
-    void groupOwnerCannotAddConnectionWhoDoesNotFollowThemOrUnrelatedUser() {
+    void groupOwnerCannotAddSomeoneWhoIsNeitherAConnectionNorAFollower() {
         ConnectionGroupRepository groups = mock(ConnectionGroupRepository.class);
         UserAccountRepository accounts = mock(UserAccountRepository.class);
         ConnectionService connections = mock(ConnectionService.class);
@@ -720,20 +757,14 @@ class ConnectionGroupServiceTest {
         group.setName("Film crew");
         when(accounts.findByEmail("owner@example.com")).thenReturn(Optional.of(owner));
         when(groups.findByIdAndOwnerId(7L, "owner-id")).thenReturn(Optional.of(group));
-        when(connections.getConnectedProfiles("owner@example.com")).thenReturn(List.of(
-                Map.of("userId", "connected-only-id", "email", "connected@example.com")));
+        when(connections.getConnectedProfiles("owner@example.com")).thenReturn(List.of());
         when(connections.getFollowers("owner@example.com")).thenReturn(List.of());
 
-        BadRequestException connectionError = assertThrows(
-                BadRequestException.class,
-                () -> service(groups, accounts, connections)
-                        .addMembers("owner@example.com", 7L, List.of("connected@example.com")));
-        assertEquals("You can add only users who follow you to this group.", connectionError.getMessage());
-
-        assertThrows(
+        BadRequestException error = assertThrows(
                 BadRequestException.class,
                 () -> service(groups, accounts, connections)
                         .addMembers("owner@example.com", 7L, List.of("unrelated-user")));
+        assertEquals("You can add only your connections or your followers to this group.", error.getMessage());
         verify(groups, never()).save(any(ConnectionGroupEntity.class));
     }
 

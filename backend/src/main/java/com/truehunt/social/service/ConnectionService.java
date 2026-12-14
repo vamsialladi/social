@@ -4,12 +4,14 @@ import com.truehunt.social.dto.ChatMessageDto;
 import com.truehunt.social.dto.ConnectionRequestDto;
 import com.truehunt.social.dto.TalentDto;
 import com.truehunt.social.exception.BadRequestException;
+import com.truehunt.social.model.ConnectionGroupEntity;
 import com.truehunt.social.model.NetworkProfileEntity;
 import com.truehunt.social.model.NotificationEntity;
 import com.truehunt.social.model.PostEntity;
 import com.truehunt.social.model.ProfileEntity;
 import com.truehunt.social.model.UserAccountEntity;
 import com.truehunt.social.model.UserProfileRelationshipEntity;
+import com.truehunt.social.repository.ConnectionGroupRepository;
 import com.truehunt.social.repository.NetworkProfileRepository;
 import com.truehunt.social.repository.NotificationRepository;
 import com.truehunt.social.repository.PostRepository;
@@ -44,6 +46,7 @@ public class ConnectionService {
     private final ObjectProvider<SimpMessagingTemplate> messagingTemplateProvider;
     private final PostRepository postRepository;
     private final SettingsService settingsService;
+    private final ObjectProvider<ConnectionGroupRepository> connectionGroupRepositoryProvider;
 
     public ConnectionService(NetworkProfileRepository networkProfileRepository,
             NotificationRepository notificationRepository,
@@ -54,7 +57,22 @@ public class ConnectionService {
             ObjectProvider<TalentService> talentServiceProvider,
             ObjectProvider<SimpMessagingTemplate> messagingTemplateProvider) {
         this(networkProfileRepository, notificationRepository, profileRepository, userAccountRepository,
-                relationshipRepository, messageService, talentServiceProvider, messagingTemplateProvider, null, null);
+                relationshipRepository, messageService, talentServiceProvider, messagingTemplateProvider, null, null, null);
+    }
+
+    public ConnectionService(NetworkProfileRepository networkProfileRepository,
+            NotificationRepository notificationRepository,
+            ProfileRepository profileRepository,
+            UserAccountRepository userAccountRepository,
+            UserProfileRelationshipRepository relationshipRepository,
+            MessageService messageService,
+            ObjectProvider<TalentService> talentServiceProvider,
+            ObjectProvider<SimpMessagingTemplate> messagingTemplateProvider,
+            PostRepository postRepository,
+            SettingsService settingsService) {
+        this(networkProfileRepository, notificationRepository, profileRepository, userAccountRepository,
+                relationshipRepository, messageService, talentServiceProvider, messagingTemplateProvider,
+                postRepository, settingsService, null);
     }
 
     @Autowired
@@ -67,7 +85,8 @@ public class ConnectionService {
             ObjectProvider<TalentService> talentServiceProvider,
             ObjectProvider<SimpMessagingTemplate> messagingTemplateProvider,
             PostRepository postRepository,
-            SettingsService settingsService) {
+            SettingsService settingsService,
+            ObjectProvider<ConnectionGroupRepository> connectionGroupRepositoryProvider) {
         this.networkProfileRepository = networkProfileRepository;
         this.notificationRepository = notificationRepository;
         this.profileRepository = profileRepository;
@@ -78,6 +97,7 @@ public class ConnectionService {
         this.messagingTemplateProvider = messagingTemplateProvider;
         this.postRepository = postRepository;
         this.settingsService = settingsService;
+        this.connectionGroupRepositoryProvider = connectionGroupRepositoryProvider;
     }
 
     private void broadcastConnectionEvent(String action, String senderId, String receiverId, boolean isConnected, boolean isPending) {
@@ -1546,26 +1566,64 @@ public class ConnectionService {
                             .anyMatch(id -> lowerOwnerIds.contains(id.toLowerCase(Locale.ROOT)));
             if (!targetMatchesOwner) continue;
 
-            Set<String> followerResolvedIds = resolveAllUserIdentifiersCached(follower, resolvedIdsCache);
-            if (followerResolvedIds.stream().anyMatch(id -> lowerOwnerIds.contains(id.toLowerCase(Locale.ROOT)))) {
-                continue;
+            addFollowerDto(follower, lowerOwnerIds, myConnectedLower, myFollowingLower, resolvedIdsCache, followersById);
+        }
+
+        ConnectionGroupRepository groupRepository = connectionGroupRepositoryProvider != null
+                ? connectionGroupRepositoryProvider.getIfAvailable()
+                : null;
+        if (groupRepository != null) {
+            for (ConnectionGroupEntity group : groupRepository.findAll()) {
+                if (group == null || group.getOwnerId() == null) continue;
+                String groupType = group.getGroupType() != null ? group.getGroupType().trim().toUpperCase(Locale.ROOT) : "";
+                if (!"ORG_PAGE".equals(groupType) && !"BANNER".equals(groupType)) continue;
+                String rawOwner = group.getOwnerId().trim();
+                boolean ownerMatches = lowerOwnerIds.contains(rawOwner.toLowerCase(Locale.ROOT))
+                        || resolveAllUserIdentifiersCached(rawOwner, resolvedIdsCache).stream()
+                                .anyMatch(id -> lowerOwnerIds.contains(id.toLowerCase(Locale.ROOT)));
+                if (!ownerMatches || group.getFollowerUserIds() == null) continue;
+                for (String bannerFollowerId : group.getFollowerUserIds()) {
+                    if (bannerFollowerId == null || bannerFollowerId.isBlank()) continue;
+                    addFollowerDto(
+                            bannerFollowerId.trim(),
+                            lowerOwnerIds,
+                            myConnectedLower,
+                            myFollowingLower,
+                            resolvedIdsCache,
+                            followersById);
+                }
             }
-
-            boolean isConnectedWithFollower = followerResolvedIds.stream()
-                    .anyMatch(id -> myConnectedLower.contains(id.toLowerCase(Locale.ROOT)));
-            boolean isFollowingFollower = followerResolvedIds.stream()
-                    .anyMatch(id -> myFollowingLower.contains(id.toLowerCase(Locale.ROOT)));
-
-            Map<String, Object> dto = getProfileDto(
-                    follower,
-                    isConnectedWithFollower,
-                    isFollowingFollower
-            );
-            dto.put("isFollower", true);
-            String key = resolveCanonicalUserKey(follower, dto);
-            followersById.putIfAbsent(key, dto);
         }
         return new ArrayList<>(followersById.values());
+    }
+
+    private void addFollowerDto(
+            String follower,
+            Set<String> lowerOwnerIds,
+            Set<String> myConnectedLower,
+            Set<String> myFollowingLower,
+            Map<String, Set<String>> resolvedIdsCache,
+            Map<String, Map<String, Object>> followersById) {
+        if (follower == null || follower.isBlank() || lowerOwnerIds.contains(follower.toLowerCase(Locale.ROOT))) {
+            return;
+        }
+        Set<String> followerResolvedIds = resolveAllUserIdentifiersCached(follower, resolvedIdsCache);
+        if (followerResolvedIds.stream().anyMatch(id -> lowerOwnerIds.contains(id.toLowerCase(Locale.ROOT)))) {
+            return;
+        }
+        boolean isConnectedWithFollower = followerResolvedIds.stream()
+                .anyMatch(id -> myConnectedLower.contains(id.toLowerCase(Locale.ROOT)));
+        boolean isFollowingFollower = followerResolvedIds.stream()
+                .anyMatch(id -> myFollowingLower.contains(id.toLowerCase(Locale.ROOT)));
+
+        Map<String, Object> dto = getProfileDto(
+                follower,
+                isConnectedWithFollower,
+                isFollowingFollower
+        );
+        dto.put("isFollower", true);
+        String key = resolveCanonicalUserKey(follower, dto);
+        followersById.putIfAbsent(key, dto);
     }
 
     @Transactional(readOnly = true)

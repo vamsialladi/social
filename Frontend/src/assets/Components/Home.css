@@ -5,7 +5,6 @@
   --home-blue: #0a66c2;
   --home-black:black;
   width: min(100%, 1180px);
-  box-sizing: border-box;
   margin: 0 auto;
   color: var(--home-ink);
   font-family: Arial, Helvetica, sans-serif;
@@ -17,10 +16,10 @@
 }
 
 .cinemans-page.is-home {
-  height: 100dvh;
-  min-height: 0;
-  overflow: clip;
-  padding-bottom: 0;
+  height: auto;
+  min-height: 100dvh;
+  overflow: visible;
+  padding-bottom: 48px;
 }
 
 .home-page.is-opportunities {
@@ -36,6 +35,139 @@
 
 .home-layout.is-opportunities {
   grid-template-columns: minmax(250px, 260px) minmax(0, 1fr) minmax(280px, 280px);
+  height: min(calc(100dvh - 120px), 900px);
+  min-height: 480px;
+  max-height: 900px;
+  align-items: stretch;
+}
+
+.home-layout.is-opportunities > .home-sidebar,
+.home-layout.is-opportunities > .home-feed-column,
+.home-layout.is-opportunities > .home-promotion-column {
+  height: 100%;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.home-layout.is-opportunities > .home-promotion-column {
+  max-height: 100%;
+}
+
+.home-layout.is-opportunities > .home-sidebar::-webkit-scrollbar,
+.home-layout.is-opportunities > .home-feed-column::-webkit-scrollbar,
+.home-layout.is-opportunities > .home-promotion-column::-webkit-scrollbar {
+  display: none;
+}
+
+@media (min-width: 981px) {
+  .cinemans-page.is-home {
+    display: flex;
+    height: 100dvh;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .cinemans-page.is-home > .linkedin-navbar {
+    margin-top: 0;
+  }
+
+  .cinemans-page.is-home > .home-page:not(.is-opportunities):not([hidden]) {
+    min-height: 0;
+    flex: 1 1 0;
+  }
+
+  .home-layout:not(.is-opportunities) {
+    height: 100%;
+    min-height: 0;
+    align-items: stretch;
+  }
+
+  .home-layout:not(.is-opportunities) > .home-sidebar,
+  .home-layout:not(.is-opportunities) > .home-feed-column,
+  .home-layout:not(.is-opportunities) > .home-promotion-column {
+    height: 100%;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .home-layout:not(.is-opportunities) > .home-promotion-column {
+    max-height: 100%;
+  }
+
+  .home-layout:not(.is-opportunities) > .home-sidebar::-webkit-scrollbar,
+  .home-layout:not(.is-opportunities) > .home-feed-column::-webkit-scrollbar,
+  .home-layout:not(.is-opportunities) > .home-promotion-column::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.home-post-list {
+  box-sizing: border-box;
+  height: min(88dvh, 900px);
+  min-height: 0;
+  align-content: start;
+  grid-auto-rows: max-content;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+  border: 1px solid var(--home-line);
+  border-radius: 12px;
+  background: #f7f8fa;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.home-post-list::-webkit-scrollbar {
+  display: none;
+}
+
+.home-post-list:not(.home-opportunity-results) {
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.cinemans-page.is-dark .home-post-list.home-opportunity-results {
+  border-color: #393d45;
+  background: transparent;
+}
+
+.home-post-list.home-opportunity-results {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.home-opportunity-browser.has-selection .home-post-list {
+  height: auto;
+  max-height: min(72dvh, 760px);
+}
+
+.home-post-list.home-opportunity-results::-webkit-scrollbar {
+  display: none;
+}
+
+.home-post-list.home-opportunity-results > .home-post {
+  flex: 0 0 auto;
+}
+
+.cinemans-page.is-dark .home-post-list.home-opportunity-results {
+  scrollbar-width: none;
 }
 
 .home-sidebar,
@@ -51,30 +183,13 @@
   gap: 16px;
 }
 
-.home-sidebar,
-.home-promotion-column {
-  max-height: calc(100dvh - 72px);
-  overflow-x: hidden;
-  overflow-y: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-.home-sidebar::-webkit-scrollbar,
-.home-promotion-column::-webkit-scrollbar {
-  display: none;
-}
-
 .home-feed-column {
-  height: calc(100dvh - 72px);
+  height: auto;
   min-height: 0;
   align-content: start;
   overflow-x: hidden;
-  overflow-y: auto;
-  padding-right: 4px;
-  scrollbar-width: thin;
-  scrollbar-color: #bbb transparent;
-  overscroll-behavior: contain;
+  overflow-y: visible;
+  padding-right: 0;
 }
 
 .home-feed-column::-webkit-scrollbar {
@@ -88,6 +203,29 @@
 .home-feed-column::-webkit-scrollbar-thumb {
   border-radius: 999px;
   background: #bbb;
+}
+
+.home-promotion-column {
+  box-sizing: border-box;
+  max-height: min(calc(100dvh - 120px), 820px);
+  align-content: start;
+  grid-auto-rows: max-content;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.home-promotion-column::-webkit-scrollbar {
+  display: none;
+}
+
+.home-promotion-card,
+.home-discovery-card {
+  min-height: max-content;
+  align-content: start;
+  grid-auto-rows: max-content;
 }
 
 .home-card {
@@ -354,10 +492,6 @@
 }
 
 .home-casting-applications-dialog {
-  --home-ink: #191919;
-  --home-muted: #6b6b6b;
-  --home-line: #dedbd6;
-  --home-blue: #0a66c2;
   display: flex;
   width: min(100%, 820px);
   max-height: min(88vh, 820px);
@@ -1093,6 +1227,32 @@
   background: #0ac23b;
   color: #fff;
 }
+
+.cinemans-page.is-dark .home-application-actions {
+  border-color: #393d45;
+  background: #202329;
+}
+
+.cinemans-page.is-dark .home-application-previous {
+  border-color: #59616d;
+  background: #30353d;
+  color: #e5e7eb;
+}
+
+.cinemans-page.is-dark .home-application-submit {
+  border-color: var(--home-blue);
+  color: #fff;
+}
+
+.cinemans-page.is-dark .home-application-progress span {
+  background: #164e63;
+}
+
+.cinemans-page.is-dark .home-application-progress span.is-active {
+  background: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
+}
+
 .home-application-cancel:hover {
   border-color: #a61f1f;
   background: #a61f1f;
@@ -1648,10 +1808,10 @@
 
 .home-opportunity-button {
   padding: 7px 14px;
-  border: 1px solid var(--home-blue);
+  border: 1px solid #e64c30;
   border-radius: 18px;
-  background: #fff;
-  color: var(--home-blue);
+  background: #e64c30;
+  color: #fff;
   cursor: pointer;
   font: inherit;
   font-size: 12px;
@@ -1659,7 +1819,50 @@
 }
 
 .home-opportunity-button:hover {
+  background: #ce3f27;
+}
+
+.home-opportunity-share-actions {
+  position: relative;
+}
+
+.home-opportunity-type-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  width: min(240px, calc(100vw - 32px));
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--home-line);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(20, 32, 48, 0.18);
+}
+
+.home-opportunity-type-menu button {
+  display: grid;
+  width: 100%;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--home-ink);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.home-opportunity-type-menu button:hover,
+.home-opportunity-type-menu button:focus-visible {
   background: #edf6ff;
+}
+
+.home-opportunity-type-menu small {
+  color: var(--home-muted);
+  font-size: 11px;
 }
 
 .home-opportunity-browser {
@@ -1684,6 +1887,50 @@
   min-width: 0;
   overflow: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #aab5c1 transparent;
+}
+
+.home-opportunity-results::-webkit-scrollbar,
+.home-opportunity-detail::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+.home-opportunity-results::-webkit-scrollbar-track,
+.home-opportunity-detail::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.home-opportunity-results::-webkit-scrollbar-thumb,
+.home-opportunity-detail::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: #aab5c1;
+  background-clip: padding-box;
+}
+
+.home-opportunity-results::-webkit-scrollbar-thumb:hover,
+.home-opportunity-detail::-webkit-scrollbar-thumb:hover {
+  background: var(--home-blue);
+  background-clip: padding-box;
+}
+
+.cinemans-page.is-dark .home-opportunity-results,
+.cinemans-page.is-dark .home-opportunity-detail {
+  scrollbar-color: #697789 transparent;
+}
+
+.cinemans-page.is-dark .home-opportunity-results::-webkit-scrollbar-thumb,
+.cinemans-page.is-dark .home-opportunity-detail::-webkit-scrollbar-thumb {
+  background: #697789;
+  background-clip: padding-box;
+}
+
+.cinemans-page.is-dark .home-opportunity-results::-webkit-scrollbar-thumb:hover,
+.cinemans-page.is-dark .home-opportunity-detail::-webkit-scrollbar-thumb:hover {
+  background: #7fc7ff;
+  background-clip: padding-box;
 }
 
 .home-opportunity-results {
@@ -1702,7 +1949,47 @@
 }
 
 .home-opportunity-browser:not(.has-selection) .home-opportunity-results {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.home-layout.is-opportunities .home-feed-column:not(.has-selected-opportunity) .home-post-list {
+  height: auto;
+  max-height: none;
   overflow: visible;
+}
+
+@media (min-width: 781px) {
+  .home-layout.is-opportunities .home-feed-column.has-selected-opportunity {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .home-layout.is-opportunities .home-feed-column.has-selected-opportunity .home-opportunity-browser.has-selection {
+    flex: 1 1 0;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .home-layout.is-opportunities .home-feed-column.has-selected-opportunity .home-opportunity-results,
+  .home-layout.is-opportunities .home-feed-column.has-selected-opportunity .home-opportunity-detail {
+    height: 100%;
+    min-height: 0;
+    max-height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .home-layout.is-opportunities .home-feed-column.has-selected-opportunity .home-opportunity-results::-webkit-scrollbar,
+  .home-layout.is-opportunities .home-feed-column.has-selected-opportunity .home-opportunity-detail::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .home-opportunity-result-row {
@@ -2065,6 +2352,10 @@
   padding: 14px;
 }
 
+.home-post.is-opportunity {
+  cursor: pointer;
+}
+
 .home-post-opportunity-summary.has-gender-preference {
   position: relative;
   padding-top: 32px;
@@ -2103,8 +2394,21 @@
 }
 
 .home-post-opportunity-trigger .home-post-title,
+.home-post-opportunity-trigger .home-post-production-name,
 .home-post-opportunity-trigger .home-post-content {
   display: block;
+}
+
+.home-post-production-name {
+  margin-top: 6px;
+  color: var(--home-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.cinemans-page.is-dark .home-post-production-name {
+  color: #a4aab4;
 }
 
 .cinemans-page.is-dark .home-post-gender-preference {
@@ -2255,6 +2559,10 @@
 }
 
 .home-post-header > div:nth-child(2) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
   min-width: 0;
   flex: 1;
 }
@@ -2606,7 +2914,7 @@
   line-height: 1;
 }
 
-.home-post-header > div:last-child {
+.home-post-header > .home-post-menu {
   display: grid;
   gap: 2px;
   min-width: 0;
@@ -2645,6 +2953,13 @@
   flex-direction: column;
   gap: 8px;
   margin-top: 12px;
+}
+
+.home-post-comment-composer {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f9f9f9;
 }
 
 .home-post-comment {
@@ -2975,9 +3290,8 @@
   text-align: left;
 }
 
-.home-discovery-list {
-  display: grid;
-  gap: 9px;
+.home-explore-promo + .home-explore-promo {
+  margin-top: 9px;
 }
 
 .home-explore-promo:hover {
@@ -3337,7 +3651,25 @@
   border: 0;
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 980px) {
+  .home-layout {
+    grid-template-columns: minmax(250px, 230px) minmax(0, 1fr);
+  }
+
+  .home-layout.is-opportunities {
+    grid-template-columns: minmax(170px, 0.8fr) minmax(260px, 1.5fr) minmax(180px, 0.8fr);
+  }
+
+  .home-promotion-column {
+    grid-column: 2;
+  }
+
+  .home-layout.is-opportunities .home-promotion-column {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 780px) {
   .cinemans-page.is-home {
     height: auto;
     min-height: 100dvh;
@@ -3345,58 +3677,11 @@
     padding-bottom: 64px;
   }
 
-  .home-sidebar,
-  .home-promotion-column {
-    max-height: none;
-    overflow: visible;
-  }
-
   .home-feed-column {
     height: auto;
     min-height: 0;
     overflow: visible;
     padding-right: 0;
-  }
-
-  .home-layout {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr) minmax(0, 1fr);
-    gap: 12px;
-  }
-
-  .home-layout.is-opportunities {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr) minmax(0, 1fr);
-    gap: 12px;
-  }
-}
-
-@media (max-width: 900px) {
-  .home-layout {
-    grid-template-columns: minmax(0, 230px) minmax(0, 1fr);
-  }
-
-  .home-layout.is-opportunities {
-    grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
-  }
-
-  .home-promotion-column {
-    grid-column: 2;
-  }
-}
-
-@media (max-width: 780px) {
-  .home-discovery-list {
-    display: flex;
-    gap: 10px;
-    overflow-x: auto;
-    margin: 0 -10px;
-    padding: 0 10px 8px;
-    scroll-snap-type: x proximity;
-    scrollbar-width: thin;
-  }
-
-  .home-discovery-list > .home-explore-promo {
-    flex: 0 0 min(78vw, 230px);
-    scroll-snap-align: start;
   }
 
   .home-explore-promo-tickets-desktop {
@@ -3418,6 +3703,30 @@
 
   .home-layout.is-opportunities {
     grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    align-items: start;
+  }
+
+  .home-layout.is-opportunities > .home-sidebar,
+  .home-layout.is-opportunities > .home-feed-column,
+  .home-layout.is-opportunities > .home-promotion-column {
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .home-layout.is-opportunities .home-feed-column .home-post-list,
+  .home-layout.is-opportunities .home-feed-column .home-opportunity-results {
+    height: min(88dvh, 900px);
+    max-height: min(88dvh, 900px);
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .home-layout.is-opportunities .home-post-list.home-opportunity-results > .home-post {
+    flex: 0 0 auto;
   }
 
   .home-sidebar,
@@ -3481,7 +3790,7 @@
   }
 
   .home-page {
-    width: 100%;
+    width: min(100%, 100%);
     padding: 0 12px;
   }
 
@@ -3603,168 +3912,4 @@
   border-color: #285df5;
   background: #285df5;
   color: #fff;
-}
-
-.cinemans-page.is-dark .home-page .home-my-posts-card {
-  --home-ink: #e5e7eb;
-  --home-muted: #a4aab4;
-  --home-line: #393d45;
-  --home-blue: #8ab4f8;
-  border-color: #393d45;
-  background: #202329;
-  color: #e5e7eb;
-}
-
-.cinemans-page.is-dark .home-page .home-my-posts-header h2 {
-  color: #e5e7eb;
-}
-
-.cinemans-page.is-dark .home-page .home-my-posts-header button {
-  color: #8ab4f8;
-}
-
-.cinemans-page.is-dark .home-page .home-my-posts-list button {
-  border-color: #393d45;
-  background: #262a31;
-  color: #e5e7eb;
-}
-
-.cinemans-page.is-dark .home-page .home-my-posts-list button:hover {
-  border-color: #52657e;
-  background: #2d333d;
-}
-
-.cinemans-page.is-dark .home-page .home-my-post-copy {
-  color: #e5e7eb;
-}
-
-.cinemans-page.is-dark .home-page .home-my-post-metrics,
-.cinemans-page.is-dark .home-page .home-my-posts-empty {
-  color: #a4aab4;
-}
-
-.cinemans-page.is-dark .home-casting-applications-dialog {
-  --home-ink: #e5e7eb;
-  --home-muted: #a4aab4;
-  --home-line: #393d45;
-  --home-blue: #8ab4f8;
-  border-color: #393d45;
-  background: #202329;
-  color: #e5e7eb;
-}
-
-.cinemans-page.is-dark .home-casting-applications-dialog .home-connections-dialog-header h2 {
-  color: #e5e7eb;
-}
-
-.cinemans-page.is-dark .home-casting-applications-dialog .home-connections-close {
-  background: #30353d;
-  color: #e5e7eb;
-}
-
-.cinemans-page.is-dark .home-application-dialog {
-  --home-ink: #e5e7eb;
-  --home-muted: #a4aab4;
-  --home-line: #393d45;
-  --home-blue: #8ab4f8;
-  border: 1px solid #393d45;
-  background: #202329;
-  color: #e5e7eb;
-  color-scheme: dark;
-}
-
-.cinemans-page.is-dark .home-application-dialog .home-connections-dialog-header {
-  border-bottom-color: #393d45;
-}
-
-.cinemans-page.is-dark .home-application-dialog .home-connections-dialog-header h2,
-.cinemans-page.is-dark .home-application-dialog .home-application-step-title {
-  color: #e5e7eb;
-}
-
-.cinemans-page.is-dark .home-application-dialog .home-connections-dialog-header p,
-.cinemans-page.is-dark .home-application-dialog .home-application-note {
-  color: #a4aab4;
-}
-
-.cinemans-page.is-dark .home-application-dialog .home-connections-close {
-  background: #30353d;
-  color: #e5e7eb;
-}
-
-.cinemans-page.is-dark .home-application-dialog .home-application-grid {
-  border-bottom-color: #393d45;
-}
-
-.cinemans-page.is-dark .home-application-dialog .home-application-field {
-  color: #d3dae4;
-}
-
-.cinemans-page.is-dark .home-application-dialog .home-application-field input,
-.cinemans-page.is-dark .home-application-dialog .home-application-field select,
-.cinemans-page.is-dark .home-application-dialog .home-application-field textarea {
-  border-color: #454c58;
-  background: #191d23;
-  color: #e5e7eb;
-  color-scheme: dark;
-}
-
-.cinemans-page.is-dark .home-application-dialog .home-application-field :is(input, textarea)::placeholder {
-  color: #929ba8;
-}
-
-.cinemans-page.is-dark .home-application-dialog .home-application-actions {
-  border-top-color: #393d45;
-  background: #202329;
-}
-
-.cinemans-page.is-dark .home-application-dialog .home-application-previous {
-  border-color: #454c58;
-  background: #30353d;
-  color: #a4aab4;
-}
-
-.cinemans-page.is-dark .home-application-dialog .home-application-submit {
-  border-color: #8ab4f8;
-  background: #3d70ad;
-  color: #fff;
-}
-
-.cinemans-page.is-dark .home-casting-application-card {
-  border-color: #393d45;
-  background: #262a31;
-}
-
-.cinemans-page.is-dark .home-casting-applicant-profile > img,
-.cinemans-page.is-dark .home-casting-applicant-profile > span:first-child {
-  background: #303844;
-  color: #b7d2ff;
-}
-
-.cinemans-page.is-dark .home-casting-shortlist-field select {
-  border-color: #4a505a;
-  background: #202329;
-  color: #e5e7eb;
-}
-
-.cinemans-page.is-dark .home-casting-shortlist-field select.is-shortlisted {
-  border-color: #376a46;
-  background: #20372a;
-  color: #9ae6ad;
-}
-
-.cinemans-page.is-dark .home-casting-shortlist-field select.is-not-shortlisted {
-  border-color: #754147;
-  background: #3a272b;
-  color: #ffaaa3;
-}
-
-.cinemans-page.is-dark .home-casting-shortlist-field option[value="shortlisted"] {
-  background: #20372a;
-  color: #9ae6ad;
-}
-
-.cinemans-page.is-dark .home-casting-shortlist-field option[value="not-shortlisted"] {
-  background: #3a272b;
-  color: #ffaaa3;
 }

@@ -300,8 +300,9 @@ function Settings({
         if (data.notifications) {
           setNotificationPreferences((prev) => ({ ...prev, ...data.notifications }))
         }
-        if (data.privacyPreferences) {
-          setPrivacyPreferences((prev) => ({ ...prev, ...data.privacyPreferences }))
+        const serverPrivacy = data.privacyPreferences || data.privacy
+        if (serverPrivacy) {
+          setPrivacyPreferences((prev) => ({ ...prev, ...serverPrivacy }))
         }
         if (data.restrictedPreferences) {
           setRestrictedPreferences((prev) => ({ ...prev, ...data.restrictedPreferences }))
@@ -323,7 +324,7 @@ function Settings({
           localStorage.setItem(storageKey, JSON.stringify({
             ...existing,
             ...(data.notifications ? { notifications: data.notifications } : {}),
-            ...(data.privacyPreferences ? { privacyPreferences: data.privacyPreferences } : {}),
+            ...(serverPrivacy ? { privacyPreferences: serverPrivacy } : {}),
             ...(data.restrictedPreferences ? { restrictedPreferences: data.restrictedPreferences } : {}),
             ...(data.mediaPreferences ? { mediaPreferences: data.mediaPreferences } : {}),
             ...(data.engagementPreferences ? { engagementPreferences: data.engagementPreferences } : {}),
@@ -556,6 +557,18 @@ function Settings({
     const identity = String(
       blockTarget.userId || blockTarget.id || blockTarget.email || blockTarget.name,
     ).trim()
+    const ownIdentities = new Set(
+      [profileDetails.userId, profileDetails.id, profileDetails.email, email, accountStorageId]
+        .filter(Boolean)
+        .map((value) => String(value).trim().toLowerCase()),
+    )
+    if (ownIdentities.has(identity.toLowerCase())) {
+      setBlockTarget(null)
+      setBlockReason('')
+      setCustomBlockReason('')
+      window.alert('You cannot block your own account.')
+      return
+    }
     const blockedEntry = {
       identity,
       name: blockTarget.name || 'Unknown profile',
@@ -607,7 +620,12 @@ function Settings({
           'activeStatus': nextVal,
           'activity-status': nextVal,
           'active_status': nextVal
-        } : {})
+        } : {}),
+        ...(id === 'searchVisibility' ? {
+          searchVisibility: nextVal,
+          'search-visibility': nextVal,
+          search_visibility: nextVal,
+        } : {}),
       }
       api.updatePrivacySettings(payload)
         .then(() => {
@@ -715,8 +733,15 @@ function Settings({
     }
   }
 
-  function handleThemeChange(mode) {
+  async function handleThemeChange(mode) {
     onThemeChange(mode)
+    if (mode === 'system') return
+
+    try {
+      await api.updateTheme(mode)
+    } catch (err) {
+      console.warn('Theme update API note:', err)
+    }
   }
 
   async function handleDeleteAccount() {
@@ -953,7 +978,7 @@ function Settings({
               <div className="settings-toggle-list">
                 {[
                   ['profileVisibility', 'Public profile', 'Allow other users to view your professional profile.'],
-                  ['activityStatus', 'Activity status', 'Show when you are active on TrueHunt Social.'],
+                  ['activityStatus', 'Active status', 'Show when you are active on TrueHunt Social.'],
                   ['searchVisibility', 'Search visibility', 'Allow your profile to appear in search and suggestions.'],
                 ].map(([id, label, description]) => (
                   <div className="settings-toggle-row" key={id}>
@@ -1091,7 +1116,11 @@ function Settings({
                     </span>
                     <fieldset className="settings-visibility-options">
                       <legend className="settings-sr-only">{label} visibility</legend>
-                      {['public', 'private'].map((visibility) => (
+                      {[
+                        ['public', 'Public'],
+                        ['connections', 'Connections'],
+                        ['private', 'Connections only'],
+                      ].map(([visibility, label]) => (
                         <label
                           className={`settings-visibility-option${mediaPreferences[id] === visibility ? ' is-selected' : ''}`}
                           key={visibility}
@@ -1103,7 +1132,7 @@ function Settings({
                             checked={mediaPreferences[id] === visibility}
                             onChange={() => updateMediaVisibility(id, visibility)}
                           />
-                          <span>{visibility === 'public' ? 'Public' : 'Private'}</span>
+                          <span>{label}</span>
                         </label>
                       ))}
                     </fieldset>
@@ -1358,14 +1387,14 @@ function Settings({
                   <small>Choose how TrueHunt looks on this device.</small>
                 </span>
                 <span className="settings-current-theme">
-                  {theme === 'light' ? 'Light mode' : 'Dark mode'}
+                  {theme === 'system' ? 'System default' : theme === 'light' ? 'Light mode' : 'Dark mode'}
                   <span aria-hidden="true">{isThemeOptionsOpen ? '⌃' : '⌄'}</span>
                 </span>
               </button>
               {isThemeOptionsOpen && (
                 <fieldset className="settings-theme-options" id="settings-theme-options">
                   <legend>Choose a theme</legend>
-                  {['light', 'dark'].map((mode) => (
+                  {['system', 'light', 'dark'].map((mode) => (
                     <label className={`settings-theme-option${theme === mode ? ' is-selected' : ''}`} key={mode}>
                       <input
                         type="radio"
@@ -1374,7 +1403,7 @@ function Settings({
                         checked={theme === mode}
                         onChange={() => handleThemeChange(mode)}
                       />
-                      <span>{mode === 'light' ? 'Light mode' : 'Dark mode'}</span>
+                      <span>{mode === 'system' ? 'System default' : mode === 'light' ? 'Light mode' : 'Dark mode'}</span>
                     </label>
                   ))}
                 </fieldset>

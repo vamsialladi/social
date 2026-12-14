@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: com.truehunt.social.controller.MessagingUpdatedProfileNameIntegrationTest
+-------------------------------------------------------------------------------
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.324 s -- in com.truehunt.social.controller.MessagingUpdatedProfileNameIntegrationTest

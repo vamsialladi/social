@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowUpRight, Ban, Bookmark, BriefcaseBusiness, ChevronDown, Eye, EyeOff, Flag, Globe, Link2, LockKeyhole, MessageCircle, MoreVertical, Pencil, Search, Share2, ThumbsUp, Trash2, UsersRound, X } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import './Home.css'
 import Article from './Article.jsx'
 import MediaSafetyStatus from '../../components/common/MediaSafetyStatus.jsx'
@@ -8,6 +8,16 @@ import OpportunitiesPage from './OpportunitiesPage.jsx'
 import ProfileBanner from './ProfileBanner.jsx'
 import api from '../../api'
 import { hasVisitedFilmMaker, markFilmMakerVisited } from '../../services/filmMakerAccess'
+import {
+  ticketsBookingUrl,
+  openTicketsBookingInNewTab,
+  openCommercialApp,
+  openCommercialAssetsInNewTab,
+  openDistributorAdminInNewTab,
+  commercialAppUrl,
+  commercialAssetsUrl,
+  distributorAdminPortalUrl,
+} from '../../constants/moduleLinks'
 import { useMediaSafety } from '../../hooks/useMediaSafety.js'
 import { useAuth } from '../../context/AuthContext'
 
@@ -50,6 +60,25 @@ function postMatchesBlockedUser(post, blockedUsers) {
       .filter(Boolean)
       .some((value) => authorIdentifiers.includes(String(value).trim().toLowerCase()))
   })
+}
+
+function resolveOpportunityPostTitle(post) {
+  const details = post?.opportunityDetails
+  if (isModellingRequirementPost(post)) {
+    const projectName = String(details.projectCampaignName || '').trim()
+    if (projectName) return projectName
+    const productionName = String(details.companyName || details.productionName || '').trim()
+    if (productionName) return productionName
+  }
+
+  const explicitTitle = String(post?.title || '').trim()
+  if (explicitTitle) return explicitTitle
+  if (!details || typeof details !== 'object') return ''
+  for (const key of ['postTitle', 'projectCampaignName', 'projectName', 'title']) {
+    const value = String(details[key] || '').trim()
+    if (value) return value
+  }
+  return ''
 }
 
 function isModellingRequirementPost(post) {
@@ -311,7 +340,8 @@ function Home({
   onViewProfile,
   onViewConnection,
   onOpenConnections,
-  onOpenModellingRequirement,
+  onEditModellingRequirement,
+  onCreateModellingRequirement,
 }) {
   const navigate = useNavigate()
   const { isAuthenticated, loading: authLoading } = useAuth()
@@ -364,9 +394,11 @@ function Home({
   const [applicationStep, setApplicationStep] = useState(1)
   const [applicationData, setApplicationData] = useState({})
   const [isSubmittingApplication, setIsSubmittingApplication] = useState(false)
+  const [pendingApplicationPostIds, setPendingApplicationPostIds] = useState([])
   const [applicationError, setApplicationError] = useState('')
   const [isWritingArticle, setIsWritingArticle] = useState(false)
   const [isOpportunityWizardOpen, setIsOpportunityWizardOpen] = useState(false)
+  const [isOpportunityTypeMenuOpen, setIsOpportunityTypeMenuOpen] = useState(false)
   const [editingOpportunity, setEditingOpportunity] = useState(null)
   const [investorInterestStatus, setInvestorInterestStatus] = useState({})
   const [draft, setDraft] = useState('')
@@ -378,9 +410,10 @@ function Home({
   const [isComposerOpen, setIsComposerOpen] = useState(false)
   const [isAudienceMenuOpen, setIsAudienceMenuOpen] = useState(false)
   const audienceMenuRef = useRef(null)
+  const opportunityTypeMenuRef = useRef(null)
   const imageInputRef = useRef(null)
   const videoInputRef = useRef(null)
-  const mediaUrls = useRef([])
+  const mediaUrlsRef = useRef([])
   const mediaSafety = useMediaSafety(draftMedia?.file)
 
   const name = profileDetails.name.trim() || 'Your name'
@@ -396,7 +429,7 @@ function Home({
   const isDraftMediaBlocked = Boolean(draftMedia?.file && mediaSafety.isBlocked)
 
   useEffect(() => () => {
-    mediaUrls.current.forEach((url) => URL.revokeObjectURL(url))
+    mediaUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
   }, [])
 
   useEffect(() => {
@@ -409,6 +442,27 @@ function Home({
     document.addEventListener('pointerdown', closeAudienceMenu)
     return () => document.removeEventListener('pointerdown', closeAudienceMenu)
   }, [isAudienceMenuOpen])
+
+  useEffect(() => {
+    if (!isOpportunityTypeMenuOpen) return undefined
+
+    function closeOpportunityTypeMenu(event) {
+      if (!opportunityTypeMenuRef.current?.contains(event.target)) {
+        setIsOpportunityTypeMenuOpen(false)
+      }
+    }
+
+    function closeOpportunityTypeMenuOnEscape(event) {
+      if (event.key === 'Escape') setIsOpportunityTypeMenuOpen(false)
+    }
+
+    document.addEventListener('pointerdown', closeOpportunityTypeMenu)
+    document.addEventListener('keydown', closeOpportunityTypeMenuOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOpportunityTypeMenu)
+      document.removeEventListener('keydown', closeOpportunityTypeMenuOnEscape)
+    }
+  }, [isOpportunityTypeMenuOpen])
 
   useEffect(() => {
     if (!openPostMenuId) return undefined
@@ -540,7 +594,12 @@ function Home({
           ))
           const refreshedPosts = data.filter((post) => (
             !dismissedIds.has(String(post.id)) && !postMatchesBlockedUser(post, blockedUsers)
-          ))
+          )).map((post) => {
+            const resolvedTitle = resolveOpportunityPostTitle(post)
+            return resolvedTitle && !String(post.title || '').trim()
+              ? { ...post, title: resolvedTitle }
+              : post
+          })
           const refreshedIds = new Set(refreshedPosts.map((post) => String(post.id)))
           return [...localPosts.filter((post) => !refreshedIds.has(String(post.id))), ...refreshedPosts]
         })
@@ -928,7 +987,7 @@ function Home({
         onOwnPostCreated?.(created)
       } catch (err) {
         console.warn('Backend post creation note:', err)
-        if (draftMedia) mediaUrls.current.push(draftMedia.url)
+        if (draftMedia) mediaUrlsRef.current.push(draftMedia.url)
         const created = {
           id: `${Date.now()}`,
           authorId: currentUserId,
@@ -956,8 +1015,14 @@ function Home({
   }
 
   function startOpportunityPost() {
+    setIsOpportunityTypeMenuOpen(false)
     setEditingOpportunity(null)
     setIsOpportunityWizardOpen(true)
+  }
+
+  function startModellingRequirementPost() {
+    setIsOpportunityTypeMenuOpen(false)
+    onCreateModellingRequirement?.()
   }
 
   function startPost() {
@@ -1142,6 +1207,26 @@ function Home({
     window.addEventListener('truehunt-social-navigation-changed', handleSocialNavigationChanged)
     return () => window.removeEventListener('truehunt-social-navigation-changed', handleSocialNavigationChanged)
   }, [])
+
+  useEffect(() => {
+    const nextName = String(profileDetails.name || '').trim()
+    if (!nextName) return
+    setPosts((currentPosts) => currentPosts.map((post) => (
+      isOwnPost(post) ? { ...post, authorName: nextName } : post
+    )))
+  }, [isOwnPost, profileDetails.name])
+
+  useEffect(() => {
+    function handleProfileUpdated(event) {
+      const nextName = String(event?.detail?.profile?.name || profileDetails.name || '').trim()
+      if (!nextName) return
+      setPosts((currentPosts) => currentPosts.map((post) => (
+        isOwnPost(post) ? { ...post, authorName: nextName } : post
+      )))
+    }
+    window.addEventListener('truehunt-profile-updated', handleProfileUpdated)
+    return () => window.removeEventListener('truehunt-profile-updated', handleProfileUpdated)
+  }, [isOwnPost, profileDetails.name])
 
   const openInvestorRequest = useCallback(() => {
     setInvestorRequest({
@@ -1343,7 +1428,10 @@ function Home({
   }
 
   function openOpportunityApplication(post) {
-    if (post.applied) return
+    if (post.applied) {
+      void handleCancelApplication(post)
+      return
+    }
 
     setApplicationError('')
     setApplicationStep(1)
@@ -1504,6 +1592,26 @@ function Home({
     }
   }
 
+  async function handleCancelApplication(post) {
+    if (!window.confirm('Do you want to cancel your application?')) return
+
+    const postId = String(post.id)
+    setPendingApplicationPostIds((current) => [...current, postId])
+    try {
+      const updated = await api.cancelOpportunityApplication(postId)
+      setPosts((current) => current.map((item) => (
+        String(item.id) === postId ? { ...item, ...updated } : item
+      )))
+    } catch (error) {
+      console.error('Failed to cancel opportunity application:', error)
+      window.alert(error instanceof Error
+        ? error.message
+        : 'Could not cancel your application. Please try again.')
+    } finally {
+      setPendingApplicationPostIds((current) => current.filter((id) => id !== postId))
+    }
+  }
+
   async function submitOpportunityApplication(event) {
     event.preventDefault()
     if (!applyingOpportunity || isSubmittingApplication || applicationStep !== 4) return
@@ -1567,6 +1675,16 @@ function Home({
       console.error('Delete error:', err)
       window.alert(err instanceof Error ? err.message : 'Could not delete this post. Please try again.')
       return false
+    }
+  }
+
+  async function deleteModellingRequirementFromHome(post) {
+    if (!window.confirm('Delete this modelling requirement?')) return
+    const deleted = await handleDelete(post.id)
+    if (deleted) {
+      window.dispatchEvent(new CustomEvent('truehunt-opportunity-deleted', {
+        detail: { postId: String(post.id) },
+      }))
     }
   }
 
@@ -1867,7 +1985,14 @@ function Home({
     }
   }
 
-  function isOwnPost(post) {
+  function allowsPostEngagement(post) {
+    if (!post || isOwnPost(post)) return true
+    return post.engagementAllowed !== false
+      && post.commentsDisabled !== true
+      && post.likesDisabled !== true
+  }
+
+  const isOwnPost = useCallback((post) => {
     if (!post) return false
     if (post.isAuthor === true) return true
     if (post.isAuthor === false) return false
@@ -1891,7 +2016,7 @@ function Home({
     const genericNames = ['cinema professional', 'truehunt member', 'truehunt user', 'your name', 'member', 'talent scout', 'talent']
     if (authorName && ownName && authorName === ownName && !genericNames.includes(authorName)) return true
     return false
-  }
+  }, [accountEmail, currentUserId, currentUserIdentifiers, profileDetails.email, profileDetails.id, profileDetails.name, profileDetails.userId])
 
   function isPostByCurrentUser(post) {
     if (!post) return false
@@ -2026,12 +2151,6 @@ function Home({
       opportunityActionsRef.current?.apply(post)
     }
 
-    function handleViewOpportunityApplications(event) {
-      const post = event.detail?.post
-      if (!post?.id) return
-      void openOpportunityApplications(post)
-    }
-
     function handleShareOpportunity(event) {
       const post = event.detail?.post
       if (!post?.id) return
@@ -2042,13 +2161,11 @@ function Home({
     window.addEventListener('truehunt-opportunity-published', handleOpportunityPublished)
     window.addEventListener('truehunt-opportunity-deleted', handleOpportunityDeleted)
     window.addEventListener('truehunt-apply-opportunity', handleApplyToOpportunity)
-    window.addEventListener('truehunt-view-opportunity-applications', handleViewOpportunityApplications)
     window.addEventListener('truehunt-share-opportunity', handleShareOpportunity)
     return () => {
       window.removeEventListener('truehunt-opportunity-published', handleOpportunityPublished)
       window.removeEventListener('truehunt-opportunity-deleted', handleOpportunityDeleted)
       window.removeEventListener('truehunt-apply-opportunity', handleApplyToOpportunity)
-      window.removeEventListener('truehunt-view-opportunity-applications', handleViewOpportunityApplications)
       window.removeEventListener('truehunt-share-opportunity', handleShareOpportunity)
     }
   }, [])
@@ -2398,8 +2515,8 @@ function Home({
       || String(post.id) === focusedPostId
       || String(post.id) === String(selectedOpportunityId))
     && (activeNavigation === 'opportunities'
-      ? post.type === 'opportunity' && !isModellingRequirementPost(post)
-      : true)
+      ? post.type === 'opportunity'
+      : !isModellingRequirementPost(post))
   ))
   const visibleInvestorListings = investorListings.filter(
     (listing) => (
@@ -2427,11 +2544,6 @@ function Home({
     : null
 
   function openOpportunityPost(post, toggleIfExpanded = false) {
-    if (isModellingRequirementPost(post)) {
-      onOpenModellingRequirement?.(post)
-      return
-    }
-
     const isExpanded = String(selectedOpportunity?.id) === String(post.id)
     if (toggleIfExpanded && activeNavigation === 'opportunities' && isExpanded) {
       setSelectedOpportunity(null)
@@ -2446,7 +2558,9 @@ function Home({
   const allMyPosts = [
     ...posts,
     ...(Array.isArray(profileDetails.posts) ? profileDetails.posts : []),
-  ].filter(isPostByCurrentUser).filter((post, index, allPosts) => (
+  ].filter((post) => !isModellingRequirementPost(post))
+    .filter(isPostByCurrentUser)
+    .filter((post, index, allPosts) => (
     allPosts.findIndex((candidate) => String(candidate.id) === String(post.id)) === index
   ))
   const myPosts = allMyPosts.slice(0, 3)
@@ -2475,7 +2589,7 @@ function Home({
       <section
         className={`home-page${activeNavigation === 'opportunities' ? ' is-opportunities' : ''}`}
         hidden={hidden || isWritingArticle}
-        aria-label={activeNavigation === 'opportunities' ? 'Casting' : 'Home feed'}
+        aria-label={activeNavigation === 'opportunities' ? 'Opportunities' : 'Home feed'}
       >
       <div className={`home-layout${activeNavigation === 'opportunities' ? ' is-opportunities' : ''}`}>
         <aside className="home-sidebar" aria-label="Your profile summary">
@@ -2493,7 +2607,10 @@ function Home({
             }}
           >
             <div className="home-profile-cover">
-              <ProfileBanner variant="card" />
+              <ProfileBanner
+                variant="card"
+                imageUrl={profileDetails.coverImageUrl || profileDetails.coverImage || ''}
+              />
             </div>
             <div className="home-profile-content">
               <div className={`home-avatar home-profile-avatar${profilePreview ? '' : ' is-placeholder'}`}>
@@ -2597,7 +2714,15 @@ function Home({
             )}
           </div>
           {activeNavigation === 'opportunities' && (
-            <Link className="home-explore-promo home-explore-promo-tickets home-explore-promo-tickets-opportunities" to="/entertainments">
+            <a
+              className="home-explore-promo home-explore-promo-tickets home-explore-promo-tickets-opportunities"
+              href={ticketsBookingUrl()}
+              onClick={(event) => {
+                event.preventDefault()
+                event.stopPropagation()
+                openTicketsBookingInNewTab()
+              }}
+            >
               <span className="home-explore-promo-art">
                 <img src="/assets/explore-tickets.png" alt="" />
               </span>
@@ -2606,7 +2731,7 @@ function Home({
                 <small>Explore films and showtimes</small>
                 <ArrowUpRight size={16} aria-hidden="true" />
               </span>
-            </Link>
+            </a>
           )}
           {connectionsError && <p className="home-connections-error" role="alert">{connectionsError}</p>}
           {profileViewersError && <p className="home-connections-error" role="alert">{profileViewersError}</p>}
@@ -2636,7 +2761,15 @@ function Home({
             </section>
           )}
           {activeNavigation === 'home' && (
-            <Link className="home-explore-promo home-explore-promo-tickets home-explore-promo-tickets-desktop" to="/entertainments">
+            <a
+              className="home-explore-promo home-explore-promo-tickets home-explore-promo-tickets-desktop"
+              href={ticketsBookingUrl()}
+              onClick={(event) => {
+                event.preventDefault()
+                event.stopPropagation()
+                openTicketsBookingInNewTab()
+              }}
+            >
               <span className="home-explore-promo-art">
                 <img src="/assets/explore-tickets.png" alt="" />
               </span>
@@ -2645,11 +2778,11 @@ function Home({
                 <small>Explore films and showtimes</small>
                 <ArrowUpRight size={16} aria-hidden="true" />
               </span>
-            </Link>
+            </a>
           )}
         </aside>
 
-        <div className="home-feed-column">
+        <div className={`home-feed-column${activeNavigation === 'opportunities' && selectedOpportunityPost ? ' has-selected-opportunity' : ''}`}>
           {isInvestorSearchOpen ? (
             <section className="home-investor-search-view">
               <header className="home-investor-search-header">
@@ -2912,11 +3045,37 @@ function Home({
           )}
 
           <div className="home-feed-heading">
-            <span>{activeNavigation === 'opportunities' ? 'Casting' : 'Posts'}</span>
+            <span>{activeNavigation === 'opportunities' ? 'Opportunities' : 'Posts'}</span>
             {activeNavigation === 'opportunities' ? (
-              <button className="home-opportunity-button" type="button" onClick={startOpportunityPost}>
-                Share a casting call
-              </button>
+              <div className="home-opportunity-share-actions" ref={opportunityTypeMenuRef}>
+                <button
+                  className="home-opportunity-button"
+                  type="button"
+                  aria-expanded={isOpportunityTypeMenuOpen}
+                  aria-haspopup="true"
+                  aria-controls="home-opportunity-type-menu"
+                  onClick={() => setIsOpportunityTypeMenuOpen((isOpen) => !isOpen)}
+                >
+                  Share an opportunity
+                </button>
+                {isOpportunityTypeMenuOpen && (
+                  <div
+                    className="home-opportunity-type-menu"
+                    id="home-opportunity-type-menu"
+                    role="group"
+                    aria-label="Choose opportunity type"
+                  >
+                    <button type="button" onClick={startOpportunityPost}>
+                      <strong>Casting</strong>
+                      <small>Share a casting call</small>
+                    </button>
+                    <button type="button" onClick={startModellingRequirementPost}>
+                      <strong>Modelling</strong>
+                      <small>Post a modelling requirement</small>
+                    </button>
+                  </div>
+                )}
+              </div>
             ) : (
               <span className="home-feed-sort">Recent</span>
             )}
@@ -2936,15 +3095,22 @@ function Home({
             <div className={`home-post-list${activeNavigation === 'opportunities' ? ' home-opportunity-results' : ''}`}>
               {visiblePosts.map((post) => {
                 const authorAvatar = getPostAuthorAvatar(post)
-                const authorName = post.authorName || name
+                const authorName = isOwnPost(post)
+                  ? (profileDetails.name || post.authorName || name)
+                  : (post.authorName || name)
                 const postId = String(post.id)
                 const postMedia = getPostPreviewMedia(post)
                 const commentProfiles = [...profileDirectory, ...connectedProfiles]
                 const isOwnOpportunity = post.type === 'opportunity' && canManagePost(post)
+                const isModellingRequirement = isModellingRequirementPost(post)
                 const isOpportunityExpanded = String(selectedOpportunity?.id) === postId
                 const opportunityDetails = post.opportunityDetails && typeof post.opportunityDetails === 'object'
                   ? post.opportunityDetails
                   : {}
+                const opportunityTitle = resolveOpportunityPostTitle(post)
+                const productionName = String(
+                  opportunityDetails.companyName || opportunityDetails.productionName || '',
+                ).trim()
                 const selectedGenders = Array.isArray(opportunityDetails.genderPreferences)
                   ? opportunityDetails.genderPreferences
                   : String(opportunityDetails.genderPreference || '').split(',').map((gender) => gender.trim()).filter(Boolean)
@@ -2957,9 +3123,15 @@ function Home({
                 const remainingCommentCount = postComments.length - commentsToShow.length
                 return (
                 <article
-                  className={`home-card home-post${focusedPostId === String(post.id) ? ' is-focused' : ''}${isOpportunityExpanded ? ' is-selected' : ''}`}
+                  className={`home-card home-post${post.type === 'opportunity' ? ' is-opportunity' : ''}${focusedPostId === String(post.id) ? ' is-focused' : ''}${isOpportunityExpanded ? ' is-selected' : ''}`}
                   id={`home-post-${encodeURIComponent(String(post.id))}`}
                   key={post.id}
+                  onClick={(event) => {
+                    if (post.type !== 'opportunity') return
+                    if (event.target instanceof Element
+                      && event.target.closest('button, a, input, select, textarea, video, audio')) return
+                    openOpportunityPost(post, true)
+                  }}
                 >
                   <header className="home-post-header">
                     <button
@@ -3047,10 +3219,18 @@ function Home({
                         type="button"
                         className="home-post-opportunity-trigger"
                         onClick={() => openOpportunityPost(post, true)}
-                        aria-label={`View ${isModellingRequirementPost(post) ? 'modelling requirement' : 'casting call'}: ${post.title || getPostPreviewText(post) || 'Details'}`}
+                        aria-label={`View ${isModellingRequirementPost(post) ? 'modelling requirement' : 'casting call'}: ${opportunityTitle || getPostPreviewText(post) || 'Details'}`}
                         aria-expanded={isOpportunityExpanded}
                       >
-                        {post.title && <span className="home-post-title">{post.title}</span>}
+                        {opportunityTitle && <span className="home-post-title">{opportunityTitle}</span>}
+                        {isModellingRequirement
+                          && productionName
+                          && productionName.toLowerCase() !== opportunityTitle.toLowerCase()
+                          && (
+                            <span className="home-post-production-name">
+                              Production: {productionName}
+                            </span>
+                          )}
                         {post.content && <span className="home-post-content">{post.content}</span>}
                         {postMedia && !postMedia.isVideo && (
                           <img
@@ -3082,7 +3262,7 @@ function Home({
                     <button
                       type="button"
                       className="home-post-type home-post-type-button"
-                      aria-label={`Open ${isModellingRequirementPost(post) ? 'modelling requirement' : 'casting call'}: ${post.title || getPostPreviewText(post) || 'Details'}`}
+                      aria-label={`Open ${isModellingRequirementPost(post) ? 'modelling requirement' : 'casting call'}: ${opportunityTitle || getPostPreviewText(post) || 'Details'}`}
                       onClick={() => openOpportunityPost(post)}
                     >
                       {isModellingRequirementPost(post) ? 'Modelling requirement' : 'Casting call'}
@@ -3097,7 +3277,7 @@ function Home({
                       <button
                         type="button"
                         onClick={() => handleLike(post)}
-                        disabled={pendingLikePostIds.includes(String(post.id))}
+                        disabled={pendingLikePostIds.includes(String(post.id)) || !allowsPostEngagement(post)}
                         className="home-post-icon-action"
                         aria-label={`${post.liked ? 'Unlike' : 'Like'} post`}
                         title={post.liked ? 'Unlike' : 'Like'}
@@ -3194,14 +3374,14 @@ function Home({
                       <button
                         type="button"
                         onClick={() => openOpportunityApplication(post)}
-                        disabled={post.applied}
+                        disabled={pendingApplicationPostIds.includes(String(post.id))}
                         style={{
                           background: post.applied ? '#e6f4ea' : '#1a73e8',
                           color: post.applied ? '#137333' : '#fff',
                           border: 'none',
                           padding: '6px 16px',
                           borderRadius: '20px',
-                          cursor: post.applied ? 'not-allowed' : 'pointer',
+                          cursor: pendingApplicationPostIds.includes(String(post.id)) ? 'wait' : 'pointer',
                           fontWeight: '600',
                           fontSize: '13px'
                         }}
@@ -3235,17 +3415,38 @@ function Home({
 
                     {isOwnOpportunity ? (
                       <div className="home-opportunity-owner-actions">
+                      {isModellingRequirement && (
+                        <button
+                          type="button"
+                          onClick={() => void openOpportunityApplications(post)}
+                          title="View modelling applications"
+                        >
+                          View Applications ({post.applicationsCount || 0})
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => startEditingOpportunity(post)}
-                        title="Edit casting call"
+                        onClick={() => {
+                          if (isModellingRequirement) {
+                            onEditModellingRequirement?.(post)
+                          } else {
+                            startEditingOpportunity(post)
+                          }
+                        }}
+                        title={isModellingRequirement ? 'Edit modelling requirement' : 'Edit casting call'}
                       >
-                        Edit casting call
+                        {isModellingRequirement ? 'Edit' : 'Edit casting call'}
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleDelete(post.id)}
-                        title="Delete casting call"
+                        onClick={() => {
+                          if (isModellingRequirement) {
+                            void deleteModellingRequirementFromHome(post)
+                          } else {
+                            void handleDelete(post.id)
+                          }
+                        }}
+                        title={isModellingRequirement ? 'Delete modelling requirement' : 'Delete casting call'}
                       >
                         Delete
                       </button>
@@ -3457,27 +3658,35 @@ function Home({
 
                   {/* Comment input remains optional; existing comments stay visible below the post. */}
                   {openCommentsPostId === String(post.id) && (
-                    <div style={{ marginTop: '12px', background: '#f9f9f9', padding: '12px', borderRadius: '8px' }}>
-                      <form onSubmit={(e) => handleCommentSubmit(e, post.id)} style={{ display: 'flex', gap: '8px' }}>
-                        <input
-                          type="text"
-                          value={commentText}
-                          onChange={(e) => setCommentText(e.target.value)}
-                          placeholder="Write a comment..."
-                          style={{ flex: 1, padding: '8px 12px', borderRadius: '20px', border: '1px solid #ccc', fontSize: '13px' }}
-                        />
-                        <button
-                          type="submit"
-                          disabled={!commentText.trim() || isCommentSubmitting}
-                          style={{ background: '#1a73e8', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '20px', cursor: !commentText.trim() || isCommentSubmitting ? 'wait' : 'pointer', fontSize: '13px' }}
-                        >
-                          {isCommentSubmitting ? 'Posting...' : 'Post'}
-                        </button>
-                      </form>
-                      {commentErrors[String(post.id)] && (
-                        <p role="alert" style={{ margin: '8px 0 0', color: '#b3261e', fontSize: '12px' }}>
-                          {commentErrors[String(post.id)]}
+                    <div className="home-post-comment-composer">
+                      {!allowsPostEngagement(post) ? (
+                        <p style={{ margin: 0, color: '#737d89', fontSize: '13px' }}>
+                          Comments are turned off for this member&apos;s posts.
                         </p>
+                      ) : (
+                        <>
+                          <form onSubmit={(e) => handleCommentSubmit(e, post.id)} style={{ display: 'flex', gap: '8px' }}>
+                            <input
+                              type="text"
+                              value={commentText}
+                              onChange={(e) => setCommentText(e.target.value)}
+                              placeholder="Write a comment..."
+                              style={{ flex: 1, padding: '8px 12px', borderRadius: '20px', border: '1px solid #ccc', fontSize: '13px' }}
+                            />
+                            <button
+                              type="submit"
+                              disabled={!commentText.trim() || isCommentSubmitting}
+                              style={{ background: '#1a73e8', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '20px', cursor: !commentText.trim() || isCommentSubmitting ? 'wait' : 'pointer', fontSize: '13px' }}
+                            >
+                              {isCommentSubmitting ? 'Posting...' : 'Post'}
+                            </button>
+                          </form>
+                          {commentErrors[String(post.id)] && (
+                            <p role="alert" style={{ margin: '8px 0 0', color: '#b3261e', fontSize: '12px' }}>
+                              {commentErrors[String(post.id)]}
+                            </p>
+                          )}
+                        </>
                       )}
                     </div>
                   )}
@@ -3581,7 +3790,7 @@ function Home({
                       className="home-opportunity-apply"
                       type="button"
                       onClick={() => openOpportunityApplication(selectedOpportunityPost)}
-                      disabled={selectedOpportunityPost.applied}
+                      disabled={pendingApplicationPostIds.includes(String(selectedOpportunityPost.id))}
                     >
                       {selectedOpportunityPost.applied ? '✓ Applied' : '⚡ Apply Now'}
                     </button>
@@ -3647,15 +3856,17 @@ function Home({
           )}
           <section className="home-card home-sidebar-stats home-discovery-card" aria-labelledby="home-discovery-heading">
             <h2 className="home-discovery-heading" id="home-discovery-heading">Explore</h2>
-            <div className="home-discovery-list">
-            <Link
+            <a
               className="home-explore-promo home-explore-promo-film"
-              to={filmMakerVisited ? '/protect-producer' : '/entertainments'}
-              onClick={() => {
+              href={commercialAppUrl('/app/modules')}
+              onClick={(event) => {
+                event.preventDefault()
+                event.stopPropagation()
                 if (!filmMakerVisited) {
                   markFilmMakerVisited(accountEmail)
                   setFilmMakerVisited(true)
                 }
+                openCommercialApp('/app/modules')
               }}
             >
               <span className="home-explore-promo-art">
@@ -3666,7 +3877,7 @@ function Home({
                 <small>{filmMakerVisited ? 'Manage your film projects' : 'Bring your story to the screen'}</small>
                 <ArrowUpRight size={16} aria-hidden="true" />
               </span>
-            </Link>
+            </a>
             <button
               className="home-explore-promo home-explore-promo-invest home-explore-promo-button"
               type="button"
@@ -3681,7 +3892,15 @@ function Home({
                 <ArrowUpRight size={16} aria-hidden="true" />
               </span>
             </button>
-            <a className="home-explore-promo home-explore-promo-distribute" href="/distributions">
+            <a
+              className="home-explore-promo home-explore-promo-distribute"
+              href={distributorAdminPortalUrl()}
+              onClick={(event) => {
+                event.preventDefault()
+                event.stopPropagation()
+                openDistributorAdminInNewTab()
+              }}
+            >
               <span className="home-explore-promo-art">
                 <img src="/assets/explore-distribution.png" alt="" />
               </span>
@@ -3692,7 +3911,15 @@ function Home({
               </span>
             </a>
             {activeNavigation === 'opportunities' && (
-              <Link className="home-explore-promo home-explore-promo-tickets home-explore-promo-tickets-mobile" to="/entertainments">
+              <a
+                className="home-explore-promo home-explore-promo-tickets home-explore-promo-tickets-mobile"
+                href={ticketsBookingUrl()}
+                onClick={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  openTicketsBookingInNewTab()
+                }}
+              >
                 <span className="home-explore-promo-art">
                   <img src="/assets/explore-tickets.png" alt="" />
                 </span>
@@ -3701,9 +3928,18 @@ function Home({
                   <small>Explore films and showtimes</small>
                   <ArrowUpRight size={16} aria-hidden="true" />
                 </span>
-              </Link>
+              </a>
             )}
-            <section className="home-explore-promo home-explore-promo-asset" aria-label="For film asset owners">
+            <a
+              className="home-explore-promo home-explore-promo-asset"
+              href={commercialAssetsUrl()}
+              aria-label="For film asset owners"
+              onClick={(event) => {
+                event.preventDefault()
+                event.stopPropagation()
+                openCommercialAssetsInNewTab()
+              }}
+            >
               <span className="home-explore-promo-art">
                 <img src="/assets/explore-assets.svg" alt="" />
               </span>
@@ -3712,9 +3948,17 @@ function Home({
                 <small>Showcase your production assets to the film community</small>
                 <ArrowUpRight size={16} aria-hidden="true" />
               </span>
-            </section>
+            </a>
             {activeNavigation === 'home' && (
-              <Link className="home-explore-promo home-explore-promo-tickets home-explore-promo-tickets-mobile" to="/entertainments">
+              <a
+                className="home-explore-promo home-explore-promo-tickets home-explore-promo-tickets-mobile"
+                href={ticketsBookingUrl()}
+                onClick={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  openTicketsBookingInNewTab()
+                }}
+              >
                 <span className="home-explore-promo-art">
                   <img src="/assets/explore-tickets.png" alt="" />
                 </span>
@@ -3723,9 +3967,8 @@ function Home({
                   <small>Explore films and showtimes</small>
                   <ArrowUpRight size={16} aria-hidden="true" />
                 </span>
-              </Link>
+              </a>
             )}
-            </div>
           </section>
         </aside>
       </div>
@@ -3747,7 +3990,7 @@ function Home({
           <header className="home-connections-dialog-header">
             <div>
               <h2 id="home-casting-applications-title">Applications</h2>
-              <p>{applicationsPost.title || 'Casting call'}</p>
+              <p>{resolveOpportunityPostTitle(applicationsPost) || 'Casting call'}</p>
             </div>
             <button
               className="home-connections-close"

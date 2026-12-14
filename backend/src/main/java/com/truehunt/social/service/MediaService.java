@@ -53,7 +53,7 @@ public class MediaService {
             throw new BadRequestException("File is empty or missing");
         }
 
-        if ("profile-image".equalsIgnoreCase(category)) {
+        if ("profile-image".equalsIgnoreCase(category) || "profile-cover".equalsIgnoreCase(category)) {
             validateImageFile(file);
             return encodeProfileImage(file, category);
         }

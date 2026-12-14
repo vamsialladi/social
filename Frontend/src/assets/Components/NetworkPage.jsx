@@ -376,7 +376,7 @@ function NetworkPage({ onMessage, onProfileSelect, currentUserIdentifiers = [], 
   const creatorConnectionKeys = new Set(connectionSectionProfiles.flatMap(getProfileIdentityKeys))
   const creatorFollowerKeys = new Set(followerProfiles.flatMap(getProfileIdentityKeys))
   const addGroupMemberProfiles = selectedConnectionGroup
-    ? getUniqueProfiles(followerProfiles).filter((profile) => {
+    ? getUniqueProfiles([...connectionSectionProfiles, ...followerProfiles]).filter((profile) => {
       const identityKeys = getProfileIdentityKeys(profile)
       return !identityKeys.some((key) => (
         selectedGroupProfileKeys.has(key) || currentUserIdentityKeys.has(key)
@@ -1210,7 +1210,7 @@ function NetworkPage({ onMessage, onProfileSelect, currentUserIdentifiers = [], 
       window.removeEventListener('truehunt-network-navigate', showNetworkHome)
       window.removeEventListener('truehunt-settings-updated', handleSettingsUpdate)
     }
-  }, [])
+  }, [loadNetworkData])
 
   useEffect(() => {
     function handleConnectionChanged(event) {
@@ -2808,7 +2808,7 @@ function NetworkPage({ onMessage, onProfileSelect, currentUserIdentifiers = [], 
             <header>
               <div>
                 <h2 id="network-group-add-members-title">Add followers to {addingGroupMembers.name}</h2>
-                <p>Select users who follow you to add to this group.</p>
+                <p>Select your connections or followers to follow this group.</p>
               </div>
               <button
                 type="button"
@@ -2867,7 +2867,7 @@ function NetworkPage({ onMessage, onProfileSelect, currentUserIdentifiers = [], 
               </ul>
             ) : (
               <p className="network-group-followers-empty">
-                No new followers are available to add. Only users who follow you can be added to this group.
+                No new connections or followers are available to add.
               </p>
             )}
             <footer className="network-group-add-members-actions">

@@ -22,7 +22,7 @@ function LanguageSelector({ selectedLanguage, onChange }) {
   const [isOpen, setIsOpen] = useState(false);
   const selectorRef = useRef(null);
   const triggerRef = useRef(null);
-  const optionRefs = useRef([]);
+  const optionsRef = useRef([]);
   const languages = ['Tollywood', 'Bollywood', 'Hollywood', 'Kollywood', 'Sandalwood'];
 
   useEffect(() => {
@@ -40,7 +40,7 @@ function LanguageSelector({ selectedLanguage, onChange }) {
     setIsOpen(true);
     requestAnimationFrame(() => {
       const selectedIndex = languages.indexOf(selectedLanguage);
-      optionRefs.current[selectedIndex]?.focus();
+      optionsRef.current[selectedIndex]?.focus();
     });
   }
 
@@ -55,7 +55,7 @@ function LanguageSelector({ selectedLanguage, onChange }) {
       event.preventDefault();
       const direction = event.key === 'ArrowDown' ? 1 : -1;
       const nextIndex = (index + direction + languages.length) % languages.length;
-      optionRefs.current[nextIndex]?.focus();
+      optionsRef.current[nextIndex]?.focus();
     } else if (event.key === 'Escape') {
       event.preventDefault();
       setIsOpen(false);
@@ -94,7 +94,7 @@ function LanguageSelector({ selectedLanguage, onChange }) {
               aria-selected={selectedLanguage === language}
               key={language}
               ref={(element) => {
-                optionRefs.current[index] = element;
+                optionsRef.current[index] = element;
               }}
               onClick={() => chooseLanguage(language)}
               onKeyDown={(event) => handleOptionKeyDown(event, index)}
@@ -148,6 +148,9 @@ export default function Navbar() {
   function updateLanguage(language) {
     setSelectedLanguage(language);
     localStorage.setItem('truehunt_language', language);
+    window.dispatchEvent(new CustomEvent('truehunt-language-changed', {
+      detail: { language },
+    }));
   }
 
   return (

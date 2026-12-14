@@ -15,10 +15,19 @@ import ConnectionsPage from './ConnectionsPage'
 import CastingPage from './CastingPage'
 import Settings from './Settings'
 import CalendarPage from './Calendar'
+import MarketplacePage from './MarketplacePage.jsx'
 import PromotionCard from './PromotionCard'
 import { useAuth } from '../../context/AuthContext'
 import { websocketService } from '../../services/websocket'
 import { hasVisitedFilmMaker, markFilmMakerVisited } from '../../services/filmMakerAccess'
+import {
+  commercialAppUrl,
+  commercialAssetsUrl,
+  distributorAdminPortalUrl,
+  openCommercialApp,
+  openCommercialAssetsInNewTab,
+  openDistributorAdminInNewTab,
+} from '../../constants/moduleLinks'
 
 function getProfileIdentityKeys(profile) {
   return [
@@ -43,6 +52,7 @@ const navigationHashes = {
   messaging: 'messages',
   notifications: 'notifications',
   opportunities: 'opportunities',
+  marketplace: 'marketplace',
   casting: 'casting',
   profile: 'profile',
   connections: 'connections',
@@ -51,6 +61,8 @@ const navigationHashes = {
   'account-settings': 'account-settings',
   business: 'business',
 }
+
+const socialThemePreferenceKey = 'truehunt-social-theme-preference'
 
 const cinemaTypesByCraft = {
   Acting: [
@@ -288,6 +300,7 @@ function getNavigationFromLocation(pathname) {
   if (pathSegment === 'endorsement') return 'notifications'
   const navigationFromPath = Object.entries(navigationHashes)
     .find(([, route]) => route === pathSegment)?.[0]
+  if (navigationFromPath === 'casting') return 'opportunities'
   if (navigationFromPath) return navigationFromPath
   return getNavigationFromHash()
 }
@@ -300,6 +313,7 @@ function NavigationIcon({ name }) {
     messaging: <><path d="M16 4H8a7 7 0 0 0 0 14h4v4l8.16-5.39A6.78 6.78 0 0 0 23 11a7 7 0 0 0-7-7m-8 8.25A1.25 1.25 0 1 1 9.25 11 1.25 1.25 0 0 1 8 12.25m4 0A1.25 1.25 0 1 1 13.25 11 1.25 1.25 0 0 1 12 12.25m4 0A1.25 1.25 0 1 1 17.25 11 1.25 1.25 0 0 1 16 12.25"/><path d="M7.5 11.5h.01M12 11.5h.01M16.5 11.5h.01" /></>,
     notifications: <path d="M21 19v1H3v-1l2-2v-6c0-3.1 2.03-5.83 5-6.71V4a2 2 0 0 1 2-2a2 2 0 0 1 2 2v.29c2.97.88 5 3.61 5 6.71v6zm-7 2a2 2 0 0 1-2 2a2 2 0 0 1-2-2" />,
     opportunities: <><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2" /></>,
+    marketplace: <><path d="M3 8h18l-1.5 12h-15L3 8Z" /><path d="M8 8a4 4 0 0 1 8 0" /><path d="M9 13v.01M15 13v.01" /></>,
     casting: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 9h18M8 5l3 4m2-4 3 4m2-4 3 4" /><circle cx="12" cy="15" r="2" /></>,
     business: <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>,
     commercial: <>
@@ -343,7 +357,6 @@ function ProfileAvatarPlaceholder() {
 
 function Navigation({
   activeNavigation,
-  isDarkMode,
   setActiveNavigation,
   unreadMessageCount,
   unreadNotificationCount,
@@ -385,9 +398,6 @@ function Navigation({
   const [hasSearched, setHasSearched] = useState(false)
   const [isSearching, setIsSearching] = useState(false)
   const [searchError, setSearchError] = useState('')
-  const [referralId, setReferralId] = useState('')
-  const [referralSearchMessage, setReferralSearchMessage] = useState('')
-  const [isReferralSearching, setIsReferralSearching] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
 
   function selectNavigation(navigation) {
@@ -397,8 +407,6 @@ function Navigation({
     setActiveNavigation(navigation)
     setIsMobileMenuOpen(false)
     setIsProfileMenuOpen(false)
-    setReferralId('')
-    setReferralSearchMessage('')
   }
 
   const selectedCinemaTypeFilters = cinemaTypeFiltersByCraft[talentCategoryDraft] || noCinemaTypeFilters
@@ -413,6 +421,9 @@ function Navigation({
     const selectedExperienceRanges = experienceFilters.filter((filter) => experienceDraft.includes(filter.value))
 
     return talentDirectory.filter((talent) => {
+      if (talent.searchVisibility === false) {
+        return false
+      }
       const searchableText = [
         talent.name,
         talent.role,
@@ -614,47 +625,6 @@ function Navigation({
     }
   }
 
-  async function handleReferralSearch(event) {
-    event.preventDefault()
-    const query = referralId.trim().toLowerCase()
-    if (!query) {
-      setReferralSearchMessage('Enter a Refer ID to search.')
-      return
-    }
-
-    setIsReferralSearching(true)
-    setReferralSearchMessage('')
-    try {
-      const profiles = await directoryApi.profile.getDirectory()
-      if (!Array.isArray(profiles)) {
-        throw new Error('Refer ID search returned an invalid response.')
-      }
-
-      const person = profiles.find((entry) => (
-        ['referId', 'referID', 'refer_id', 'referralId', 'referralID', 'referral_id', 'referenceId', 'referenceID', 'referralCode', 'userId', 'id']
-          .some((key) => String(entry?.[key] ?? '').trim().toLowerCase() === query)
-      ))
-      const profileId = person?.userId || person?.id
-      if (!profileId) {
-        setReferralSearchMessage('No profile was found for that Refer ID.')
-        return
-      }
-
-      const candidateProfile = await api.getProfileById(profileId)
-      if (!candidateProfile?.name) {
-        setReferralSearchMessage('No candidate profile was found for that Refer ID.')
-        return
-      }
-
-      onCandidateSelected(candidateProfile)
-    } catch (error) {
-      console.error('Failed to search profile by Refer ID:', error)
-      setReferralSearchMessage('Could not search by Refer ID. Please try again.')
-    } finally {
-      setIsReferralSearching(false)
-    }
-  }
-
   useEffect(() => {
     if (!isProfileMenuOpen) return undefined
 
@@ -701,11 +671,7 @@ function Navigation({
             selectNavigation('home')
           }}
         >
-          <img
-            className="truehunt-brand"
-            src={isDarkMode ? '/truehunt-logo-dark.png' : '/truehunt-logo.png'}
-            alt="TrueHunt"
-          />
+          <img className="truehunt-brand" src="/truehunt-logo.png" alt="TrueHunt" />
         </a>
         
         <div className="linkedin-search-group">
@@ -1133,34 +1099,6 @@ function Navigation({
             </div>
           )}
         </div>
-        <div className="linkedin-refer-search-wrap">
-          <form
-            className="linkedin-refer-search"
-            onSubmit={handleReferralSearch}
-            role="search"
-            aria-label="Search profiles by Refer ID"
-            aria-busy={isReferralSearching}
-          >
-            <input
-              type="search"
-              placeholder={isReferralSearching ? 'Searching...' : 'Search by Refer ID'}
-              aria-label="Search by Refer ID"
-              value={referralId}
-              onChange={(event) => {
-                setReferralId(event.target.value)
-                setReferralSearchMessage('')
-              }}
-            />
-            <button type="submit" aria-label="Search by Refer ID" disabled={isReferralSearching}>
-              <NavigationIcon name="search" />
-            </button>
-          </form>
-          {referralSearchMessage && (
-            <span className="linkedin-refer-search-message" role="status">
-              {referralSearchMessage}
-            </span>
-          )}
-        </div>
         </div>
         <button
           className="linkedin-mobile-menu-toggle"
@@ -1247,15 +1185,15 @@ function Navigation({
             onClick={() => selectNavigation('opportunities')}
             aria-current={activeNavigation === 'opportunities' ? 'page' : undefined}
           >
-            <NavigationIcon name="opportunities" /><small>Casting</small>
+            <NavigationIcon name="opportunities" /><small>Opportunities</small>
           </button>
           <button
-            className={`linkedin-nav-item${activeNavigation === 'casting' ? ' is-active' : ''}`}
+            className={`linkedin-nav-item${activeNavigation === 'marketplace' ? ' is-active' : ''}`}
             type="button"
-            onClick={() => selectNavigation('casting')}
-            aria-current={activeNavigation === 'casting' ? 'page' : undefined}
+            onClick={() => selectNavigation('marketplace')}
+            aria-current={activeNavigation === 'marketplace' ? 'page' : undefined}
           >
-            <NavigationIcon name="casting" /><small>Modelling</small>
+            <NavigationIcon name="marketplace" /><small>Marketplace</small>
           </button>
           <div className={`linkedin-profile-menu${isProfileMenuOpen ? ' is-open' : ''}`} ref={profileMenuRef}>
             <button
@@ -1355,14 +1293,19 @@ function Navigation({
             {isBusinessExploreOpen && (
               <div className="linkedin-profile-dropdown business-explore-dropdown" role="menu" aria-label="Explore">
                 <div className="business-explore-dropdown-heading">Explore</div>
-                <Link
+                <a
                   className="profile-dropdown-item business-explore-dropdown-link"
-                  to={filmMakerVisited ? '/protect-producer' : '/entertainments'}
-                  role="menuitem" target='_blank'
-                  onClick={onFilmMakerAccess}
+                  href={commercialAppUrl('/app/modules')}
+                  role="menuitem"
+                  onClick={(event) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    onFilmMakerAccess()
+                    openCommercialApp('/app/modules')
+                  }}
                 >
                   {filmMakerVisited ? 'Manage Film' : 'Are you a Film Maker?'} <span aria-hidden="true">↗</span>
-                </Link>
+                </a>
                 <div className="profile-dropdown-divider" />
                 <button
                   className="profile-dropdown-item business-explore-dropdown-link"
@@ -1378,11 +1321,30 @@ function Navigation({
                 <div className="profile-dropdown-divider" />
                 <a
                   className="profile-dropdown-item business-explore-dropdown-link"
-                  href="https://truehunt.in/entertainments"
-                  role="menuitem" target='_blank'
-                  onClick={() => setIsBusinessExploreOpen(false)}
+                  href={commercialAssetsUrl()}
+                  role="menuitem"
+                  onClick={(event) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    setIsBusinessExploreOpen(false)
+                    openCommercialAssetsInNewTab()
+                  }}
                 >
                   Are you an asset manager ? <span aria-hidden="true">↗</span>
+                </a>
+                <div className="profile-dropdown-divider" />
+                <a
+                  className="profile-dropdown-item business-explore-dropdown-link"
+                  href={distributorAdminPortalUrl()}
+                  role="menuitem"
+                  onClick={(event) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    setIsBusinessExploreOpen(false)
+                    openDistributorAdminInNewTab()
+                  }}
+                >
+                  Are you a Distributor ? <span aria-hidden="true">↗</span>
                 </a>
                 <div className="profile-dropdown-divider" />
                 <Link
@@ -1396,16 +1358,19 @@ function Navigation({
               </div>
             )}
           </div>
-          <Link
+          <a
             className="linkedin-nav-item"
-            to="/entertainments"
-            onClick={() => {
+            href={commercialAppUrl('/app/modules')}
+            onClick={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
               setIsBusinessExploreOpen(false)
               setIsMobileMenuOpen(false)
+              openCommercialApp('/app/modules')
             }}
           >
             <NavigationIcon name="commercial" /><small>Commercial</small>
-          </Link>
+          </a>
         </div>
       </div>
     </nav>
@@ -1431,7 +1396,8 @@ export default function SocialApp() {
       ? 'profile'
       : getNavigationFromLocation(location.pathname)
   ))
-  const [selectedModellingRequirement, setSelectedModellingRequirement] = useState(null)
+  const [editingModellingRequirement, setEditingModellingRequirement] = useState(null)
+  const [shouldOpenModellingRequirementForm, setShouldOpenModellingRequirementForm] = useState(false)
   const [connectionsReturnNavigation, setConnectionsReturnNavigation] = useState('profile')
   const [unreadMessageCount, setUnreadMessageCount] = useState(0)
   const [messageInboxRequest, setMessageInboxRequest] = useState(0)
@@ -1505,7 +1471,47 @@ export default function SocialApp() {
     }
   }, [refreshUnreadMessageCount])
   const recordedProfileViewRef = useRef('')
-  const [theme, setTheme] = useState('light')
+  const [themePreference, setThemePreference] = useState(() => {
+    if (typeof window === 'undefined') return 'system'
+    try {
+      const savedPreference = window.localStorage.getItem(socialThemePreferenceKey)
+      return ['system', 'light', 'dark'].includes(savedPreference) ? savedPreference : 'system'
+    } catch (error) {
+      console.warn('Could not read saved Social theme preference:', error)
+      return 'system'
+    }
+  })
+  const [systemTheme, setSystemTheme] = useState(() => (
+    typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-color-scheme: dark)').matches
+      ? 'dark'
+      : 'light'
+  ))
+  const theme = themePreference === 'system' ? systemTheme : themePreference
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return undefined
+
+    const systemThemeQuery = window.matchMedia('(prefers-color-scheme: dark)')
+    const updateSystemTheme = (event) => {
+      setSystemTheme(event.matches ? 'dark' : 'light')
+    }
+
+    systemThemeQuery.addEventListener('change', updateSystemTheme)
+    return () => systemThemeQuery.removeEventListener('change', updateSystemTheme)
+  }, [])
+  useEffect(() => {
+    function syncThemeAcrossTabs(event) {
+      if (event.key === socialThemePreferenceKey) {
+        setThemePreference(
+          ['system', 'light', 'dark'].includes(event.newValue) ? event.newValue : 'system',
+        )
+      }
+    }
+
+    window.addEventListener('storage', syncThemeAcrossTabs)
+    return () => window.removeEventListener('storage', syncThemeAcrossTabs)
+  }, [])
   const [profileDetails, setProfileDetails] = useState(() => {
     if (profileStorageKey) {
       try {
@@ -1568,8 +1574,13 @@ export default function SocialApp() {
     ? `/social/${encodeURIComponent(ownProfileId)}/profile`
     : '/social/profile'
 
-  const handleThemeChange = useCallback((nextTheme) => {
-    setTheme(nextTheme)
+  const handleThemeChange = useCallback((nextPreference) => {
+    setThemePreference(nextPreference)
+    try {
+      window.localStorage.setItem(socialThemePreferenceKey, nextPreference)
+    } catch (error) {
+      console.warn('Could not save Social theme preference:', error)
+    }
   }, [])
 
   function persistOwnPost(post) {
@@ -1608,7 +1619,10 @@ export default function SocialApp() {
     const hash = navigationHashes[navigation]
     if (!hash) return
 
-    if (navigation !== 'casting') setSelectedModellingRequirement(null)
+    if (navigation !== 'casting') {
+      setEditingModellingRequirement(null)
+      setShouldOpenModellingRequirementForm(false)
+    }
     window.scrollTo(0, 0)
     window.dispatchEvent(new CustomEvent('truehunt-social-navigation-changed'))
     const nextUrl = navigation === 'profile' ? ownProfilePath : `/social/${hash}`
@@ -1618,8 +1632,14 @@ export default function SocialApp() {
     setActiveNavigationState(navigation)
   }
 
-  function openModellingRequirement(post) {
-    setSelectedModellingRequirement(post)
+  function editModellingRequirement(post) {
+    setEditingModellingRequirement(post)
+    setActiveNavigation('casting')
+  }
+
+  function createModellingRequirement() {
+    setEditingModellingRequirement(null)
+    setShouldOpenModellingRequirementForm(true)
     setActiveNavigation('casting')
   }
 
@@ -1998,7 +2018,6 @@ export default function SocialApp() {
     <main className={`cinemans-page is-preview${activeNavigation === 'home' ? ' is-home' : ''}${activeNavigation === 'messaging' ? ' is-messaging' : ''}${activeNavigation === 'network' ? ' is-network' : ''}${theme === 'dark' ? ' is-dark' : ''}`}>
       <Navigation
         activeNavigation={activeNavigation}
-        isDarkMode={theme === 'dark'}
         setActiveNavigation={setActiveNavigation}
         unreadMessageCount={unreadMessageCount}
         unreadNotificationCount={isAuthenticated ? unreadNotificationCount : 0}
@@ -2031,20 +2050,16 @@ export default function SocialApp() {
           <CastingPage
             key={profileDetails.userId || user?.userId || profileDetails.id || user?.id || user?.email || 'guest'}
             onBack={() => setActiveNavigation('home')}
+            editingModellingRequirement={editingModellingRequirement}
+            shouldOpenModellingRequirementForm={shouldOpenModellingRequirementForm}
+            onEditingModellingRequirementComplete={() => {
+              setEditingModellingRequirement(null)
+              setActiveNavigation('opportunities')
+            }}
             onProfileSelect={showCandidateProfile}
             currentUserId={profileDetails.userId || user?.userId || profileDetails.id || user?.id || user?.email}
-            currentUserIdentifiers={[
-              profileDetails.userId,
-              profileDetails.id,
-              profileDetails.email,
-              user?.userId,
-              user?.publicUserId,
-              user?.id,
-              user?.email,
-            ]}
             currentUserAvatar={profileDetails.profileImageUrl || profileDetails.avatar || profilePreview}
             isAuthenticated={isAuthenticated}
-            selectedModellingRequirement={selectedModellingRequirement}
           />
         )}
       </div>
@@ -2076,8 +2091,11 @@ export default function SocialApp() {
           setConnectionsReturnNavigation('home')
           setActiveNavigation('connections')
         }}
-        onOpenModellingRequirement={openModellingRequirement}
+        onEditModellingRequirement={editModellingRequirement}
+        onCreateModellingRequirement={createModellingRequirement}
       />
+
+      {activeNavigation === 'marketplace' && <MarketplacePage />}
 
       <div hidden={activeNavigation !== 'network'}>
         <NetworkPage
@@ -2217,7 +2235,7 @@ export default function SocialApp() {
               detail: { post },
             }))
           }}
-          theme={theme}
+          theme={themePreference}
           onThemeChange={handleThemeChange}
           onAccountDeleted={logout}
         />
