@@ -62,6 +62,28 @@ class PostServiceCastingVisibilityTest {
     }
 
     @Test
+    void modellingOpportunityPostsAppearInHomeFeedAndOpportunitiesForEveryone() {
+        PostEntity modellingOpportunity = post("opportunity");
+        modellingOpportunity.setOpportunityDetails(Map.of(
+                "modellingCategory", "Fashion",
+                "numberOfModels", "2",
+                "minimumHeight", "170"
+        ));
+        when(postRepository.findAllByOrderByCreatedAtDesc())
+                .thenReturn(List.of(modellingOpportunity));
+        when(postRepository.findAllByTypeIgnoreCaseOrderByCreatedAtDesc("opportunity"))
+                .thenReturn(List.of(modellingOpportunity));
+
+        List<Map<String, Object>> homeFeedForOtherUser = postService.getPosts("", "other@example.com");
+        List<Map<String, Object>> homeFeedForGuest = postService.getPosts("", null);
+        List<Map<String, Object>> opportunitiesFeed = postService.getOpportunities("other@example.com");
+
+        assertEquals(List.of("opportunity"), homeFeedForOtherUser.stream().map(p -> p.get("type")).toList());
+        assertEquals(List.of("opportunity"), homeFeedForGuest.stream().map(p -> p.get("type")).toList());
+        assertEquals(List.of("opportunity"), opportunitiesFeed.stream().map(p -> p.get("type")).toList());
+    }
+
+    @Test
     void creatingCastingProfileDoesNotCreateSocialPostNotifications() {
         ProfileEntity owner = new ProfileEntity();
         owner.setUserId("owner-1");

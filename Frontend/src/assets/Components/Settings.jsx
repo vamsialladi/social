@@ -1118,8 +1118,8 @@ function Settings({
                       <legend className="settings-sr-only">{label} visibility</legend>
                       {[
                         ['public', 'Public'],
-                        ['connections', 'Connections'],
-                        ['private', 'Connections only'],
+                        ['connections', 'Connections only'],
+                        ['private', 'Private'],
                       ].map(([visibility, label]) => (
                         <label
                           className={`settings-visibility-option${mediaPreferences[id] === visibility ? ' is-selected' : ''}`}

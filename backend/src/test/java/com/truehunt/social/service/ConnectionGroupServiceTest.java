@@ -568,8 +568,10 @@ class ConnectionGroupServiceTest {
         UserAccountRepository accounts = mock(UserAccountRepository.class);
         ConnectionService connections = mock(ConnectionService.class);
         ConnectionGroupEntity regularGroup = new ConnectionGroupEntity();
+        regularGroup.setOwnerId("owner@example.com");
         regularGroup.setName("Film crew");
         ConnectionGroupEntity bannerGroup = new ConnectionGroupEntity();
+        bannerGroup.setOwnerId("owner@example.com");
         bannerGroup.setName("Banner");
         bannerGroup.setGroupType("BANNER");
         when(groups.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(regularGroup, bannerGroup));
@@ -769,25 +771,40 @@ class ConnectionGroupServiceTest {
     }
 
     @Test
-    void groupDirectoryIncludesOtherOwnersGroupsAndViewerOwnershipState() {
+    void groupDirectoryReturnsGroupsCreatedByViewerOrWhereViewerWasAdded() {
         ConnectionGroupRepository groups = mock(ConnectionGroupRepository.class);
         UserAccountRepository accounts = mock(UserAccountRepository.class);
         ConnectionService connections = mock(ConnectionService.class);
         UserAccountEntity viewer = account(2L, "viewer@example.com", "viewer-id");
-        ConnectionGroupEntity group = new ConnectionGroupEntity();
-        group.setOwnerId("owner-id");
-        group.setName("Film crew");
-        group.setMemberProfileIds(List.of("member-id"));
+
+        ConnectionGroupEntity unrelatedGroup = new ConnectionGroupEntity();
+        unrelatedGroup.setId(6L);
+        unrelatedGroup.setOwnerId("owner-id");
+        unrelatedGroup.setName("Private crew");
+        unrelatedGroup.setMemberProfileIds(List.of("member-id"));
+
+        ConnectionGroupEntity addedGroup = new ConnectionGroupEntity();
+        addedGroup.setId(7L);
+        addedGroup.setOwnerId("owner-id");
+        addedGroup.setName("Film crew");
+        addedGroup.setFollowerUserIds(List.of("viewer-id"));
+
+        ConnectionGroupEntity viewersOwnGroup = new ConnectionGroupEntity();
+        viewersOwnGroup.setId(8L);
+        viewersOwnGroup.setOwnerId("viewer-id");
+        viewersOwnGroup.setName("My crew");
+
         when(accounts.findByEmail("viewer@example.com")).thenReturn(Optional.of(viewer));
-        when(groups.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(group));
+        when(groups.findAllByOrderByCreatedAtDesc())
+                .thenReturn(List.of(unrelatedGroup, addedGroup, viewersOwnGroup));
 
         List<Map<String, Object>> result =
                 service(groups, accounts, connections).getGroups("viewer@example.com");
 
-        assertEquals(1, result.size());
-        assertEquals("owner-id", result.get(0).get("ownerId"));
+        assertEquals(List.of(7L, 8L), result.stream().map(group -> group.get("id")).toList());
         assertEquals(false, result.get(0).get("isOwner"));
-        assertEquals(false, result.get(0).get("isFollowing"));
+        assertEquals(true, result.get(0).get("isFollowing"));
+        assertEquals(true, result.get(1).get("isOwner"));
     }
 
     @Test

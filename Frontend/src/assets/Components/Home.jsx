@@ -2520,7 +2520,7 @@ function Home({
       || String(post.id) === String(selectedOpportunityId))
     && (activeNavigation === 'opportunities'
       ? post.type === 'opportunity'
-      : !isModellingRequirementPost(post))
+      : true)
   ))
   const visibleInvestorListings = investorListings.filter(
     (listing) => (

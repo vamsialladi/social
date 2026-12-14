@@ -132,8 +132,13 @@ public class ConnectionGroupService {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getGroups(String ownerIdentifier) {
         Set<String> viewerIdentities = resolveViewerIdentities(ownerIdentifier);
+        if (viewerIdentities.isEmpty()) {
+            return List.of();
+        }
         return groupRepository.findAllByOrderByCreatedAtDesc().stream()
-                .filter(group -> !isBannerGroup(group) && !isOrganizationPage(group))
+                .filter(group -> !isBannerGroup(group)
+                        && !isOrganizationPage(group)
+                        && (isOwner(group, viewerIdentities) || isGroupMember(group, viewerIdentities)))
                 .map(group -> toDto(group, viewerIdentities))
                 .toList();
     }
@@ -1510,10 +1515,7 @@ public class ConnectionGroupService {
         result.put("imageUrl", group.getImageUrl());
         result.put("bannerUrl", group.getBannerUrl());
         result.put("memberProfileIds", group.getMemberProfileIds() != null ? new ArrayList<>(group.getMemberProfileIds()) : new ArrayList<>());
-        boolean isOwner = false;
-        if (group.getOwnerId() != null && !group.getOwnerId().isBlank() && viewerIdentities != null && !viewerIdentities.isEmpty()) {
-            isOwner = viewerIdentities.stream().anyMatch(id -> id.equalsIgnoreCase(group.getOwnerId()));
-        }
+        boolean isOwner = isOwner(group, viewerIdentities);
         boolean isAdmin = isOrganizationPage(group)
                 && group.getPageAdminUserIds() != null
                 && viewerIdentities != null
@@ -1651,6 +1653,29 @@ public class ConnectionGroupService {
         summary.put("role", resolvedRole);
         summary.put("profileImageUrl", resolvedImage);
         return summary;
+    }
+
+    private boolean isOwner(ConnectionGroupEntity group, Set<String> viewerIdentities) {
+        return group.getOwnerId() != null
+                && !group.getOwnerId().isBlank()
+                && viewerIdentities != null
+                && !viewerIdentities.isEmpty()
+                && viewerIdentities.stream().anyMatch(id -> sameIdentity(id, group.getOwnerId()));
+    }
+
+    private boolean isGroupMember(ConnectionGroupEntity group, Set<String> viewerIdentities) {
+        if (viewerIdentities == null || viewerIdentities.isEmpty()) {
+            return false;
+        }
+        boolean inFollowers = group.getFollowerUserIds() != null
+                && group.getFollowerUserIds().stream().anyMatch(followerId ->
+                        followerId != null && viewerIdentities.stream().anyMatch(id -> sameIdentity(id, followerId)));
+        if (inFollowers) {
+            return true;
+        }
+        return group.getMemberProfileIds() != null
+                && group.getMemberProfileIds().stream().anyMatch(memberId ->
+                        memberId != null && viewerIdentities.stream().anyMatch(id -> sameIdentity(id, memberId)));
     }
 
     private boolean isBannerGroup(ConnectionGroupEntity group) {

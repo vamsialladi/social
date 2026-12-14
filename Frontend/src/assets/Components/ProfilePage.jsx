@@ -3771,9 +3771,7 @@
                     onClick={() => setIsCoverEditorOpen(true)}
                     disabled={isSavingCoverImage}
                   >
-                    <span className="cover-banner-edit-icon" aria-hidden="true">
-                      <Pencil size={17} />
-                    </span>
+                    <Pencil size={17} aria-hidden="true" />
                   </button>
                 </>
               )}
