@@ -52,10 +52,10 @@ export default function SignInPage() {
         }
         const connectTalent = location.state?.connectTalent;
         const returnTo = location.state?.returnTo;
-        if (connectTalent) {
+        if (typeof returnTo === 'string' && returnTo.startsWith('/') && !returnTo.startsWith('//')) {
+          navigate(returnTo, connectTalent ? { state: { connectTalent } } : undefined);
+        } else if (connectTalent) {
           navigate('/social/home', { state: { connectTalent } });
-        } else if (typeof returnTo === 'string' && returnTo.startsWith('/') && !returnTo.startsWith('//')) {
-          navigate(returnTo);
         } else {
           navigate(selectedRole === 'STUDIO' ? '/protect-producer' : '/social/home');
         }

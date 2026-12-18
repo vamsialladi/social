@@ -229,7 +229,7 @@ function Settings({
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false)
-  const name = profileDetails.name || 'Your name'
+  const name = profileDetails.name || ''
   const email = profileDetails.email || 'Not added yet'
   const phone = profileDetails.phone || 'Not added yet'
   const address = profileDetails.address || 'Not added yet'
@@ -283,7 +283,14 @@ function Settings({
           setMediaPreferences((prev) => Object.fromEntries(
             Object.keys(prev).map((id) => {
               const value = saved.mediaPreferences[id]
-              return [id, value === 'private' || value === false ? 'private' : 'public']
+              return [
+                id,
+                value === 'private' || value === false
+                  ? 'private'
+                  : value === 'connections'
+                    ? 'connections'
+                    : 'public',
+              ]
             }),
           ))
         }
@@ -1247,7 +1254,7 @@ function Settings({
                   ) : filteredSavedPosts.map((post) => {
                     const media = getSavedPostMedia(post)
                     const isOwnerRemoved = Boolean(post.ownerRemoved)
-                    const authorName = post.authorName || 'TrueHunt member'
+                    const authorName = post.authorName || ''
                     const authorInitials = authorName
                       .split(/\s+/)
                       .filter(Boolean)
@@ -1353,7 +1360,7 @@ function Settings({
                 ) : reportedPosts.map((report, index) => (
                   <article className="settings-report-item" key={report.reportedAt || `${report.postId}-${index}`}>
                     <div>
-                      <strong>Post by {report.authorName || 'TrueHunt member'}</strong>
+                      <strong>Post by {report.authorName || ''}</strong>
                       <p>{report.title || report.content || 'Shared a post'}</p>
                       <small>Reason: {report.reason}</small>
                     </div>

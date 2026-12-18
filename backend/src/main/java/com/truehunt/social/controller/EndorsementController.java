@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/profiles/{profileId}/endorsements")
+@RequestMapping({"/api/profiles/{profileId}/endorsements", "/api/profile/{profileId}/endorsements"})
 public class EndorsementController {
 
     private final EndorsementService endorsementService;

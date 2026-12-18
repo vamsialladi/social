@@ -18,7 +18,7 @@ function Notifications({
   const [requestError, setRequestError] = useState('')
   const [respondingToRequestId, setRespondingToRequestId] = useState('')
   const processedSubscriptionDecisionIdsRef = useRef(new Set())
-  const name = profileDetails.name.trim() || 'Your name'
+  const name = profileDetails.name.trim()
   const languages = [
     ...profileDetails.languages.filter((language) => language !== 'Other'),
     ...(profileDetails.otherLanguage ? [profileDetails.otherLanguage] : []),

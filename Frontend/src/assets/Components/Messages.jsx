@@ -21,7 +21,7 @@ import PromotionCard from './PromotionCard'
 const categories = ['Opportunities', 'Unread', 'Connections', 'InMail', 'Starred']
 const mailboxOptions = ['Focused', 'Archived', ]
 const emojis = ['😀', '😂', '😍', '😊', '👍', '🎉', '❤️', '🙏', '🤔']
-const genericContactNames = new Set(['truehunt member', 'cinema professional', 'member'])
+const genericContactNames = new Set(['cinema professional', 'member'])
 
 function computeInitials(name = '') {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean)

@@ -474,8 +474,8 @@ public class SettingsService {
             if (prefs != null) {
                 for (Map.Entry<String, Object> entry : prefs.entrySet()) {
                     if (DEFAULT_MEDIA_PREFERENCES.containsKey(entry.getKey()) && entry.getValue() != null) {
-                        String mode = String.valueOf(entry.getValue()).trim().toLowerCase(Locale.ROOT);
-                        if ("public".equals(mode) || "connections".equals(mode) || "private".equals(mode)) {
+                        String mode = normalizeMediaVisibilityMode(String.valueOf(entry.getValue()));
+                        if (mode != null) {
                             merged.put(entry.getKey(), mode);
                         }
                     }
@@ -495,6 +495,26 @@ public class SettingsService {
         return res;
     }
 
+    private String normalizeMediaVisibilityMode(String rawMode) {
+        if (rawMode == null) {
+            return null;
+        }
+        String mode = rawMode.trim().toLowerCase(Locale.ROOT);
+        if ("public".equals(mode) || "everyone".equals(mode)) {
+            return "public";
+        }
+        if ("connections".equals(mode)
+                || "connections only".equals(mode)
+                || "connections-only".equals(mode)
+                || "connections_only".equals(mode)) {
+            return "connections";
+        }
+        if ("private".equals(mode) || "only me".equals(mode) || "only_me".equals(mode)) {
+            return "private";
+        }
+        return null;
+    }
+
     private void syncAuthorPostsAudienceWithMediaPreferences(
             String caller,
             String resolvedEmailKey,
@@ -512,13 +532,17 @@ public class SettingsService {
             authorIdentities.add(resolvedEmailKey.trim().toLowerCase(Locale.ROOT));
         }
         resolveUserAccount(caller).ifPresent(acc -> {
+            if (acc.getId() != null) authorIdentities.add(String.valueOf(acc.getId()));
             if (acc.getEmail() != null) authorIdentities.add(acc.getEmail().trim().toLowerCase(Locale.ROOT));
             if (acc.getPublicUserId() != null) authorIdentities.add(acc.getPublicUserId().trim().toLowerCase(Locale.ROOT));
         });
         if (profileRepository != null && resolvedEmailKey != null && !resolvedEmailKey.isBlank()) {
-            profileRepository.findByEmail(resolvedEmailKey).ifPresent(prof -> {
-                if (prof.getUserId() != null) authorIdentities.add(prof.getUserId().trim().toLowerCase(Locale.ROOT));
-            });
+            for (ProfileEntity prof : profileRepository.findAllByEmail(resolvedEmailKey)) {
+                if (prof.getId() != null) authorIdentities.add(String.valueOf(prof.getId()));
+                if (prof.getUserId() != null && !prof.getUserId().isBlank()) {
+                    authorIdentities.add(prof.getUserId().trim().toLowerCase(Locale.ROOT));
+                }
+            }
         }
         if (authorIdentities.contains("1000001") || authorIdentities.contains("pro@truehunt.in")) {
             authorIdentities.add("me");
@@ -527,31 +551,26 @@ public class SettingsService {
 
         List<PostEntity> updatedPosts = new ArrayList<>();
         for (PostEntity post : postRepository.findAll()) {
+            if ("casting".equalsIgnoreCase(post.getType())) continue;
             String postAuthor = post.getAuthorId() != null ? post.getAuthorId().trim().toLowerCase(Locale.ROOT) : "";
             if (postAuthor.isEmpty() || !authorIdentities.contains(postAuthor)) continue;
 
             boolean isVideo = isVideoMedia(post.getMedia(), post.getMediaUrl(), post.getMediaType());
             boolean isPhoto = isPhotoMedia(post.getMedia(), post.getMediaUrl(), post.getMediaType(), isVideo);
-            boolean hasUrl = hasExternalUrl(post.getTitle(), post.getContent());
+            boolean hasUrl = hasExternalUrl(post.getTitle(), post.getContent(), post.getMedia(), post.getMediaUrl(), post.getMediaType());
 
-            String targetAudience = null;
-            if (isPhoto && changedPrefs.containsKey("photoPosts")) {
-                targetAudience = String.valueOf(mergedPrefs.get("photoPosts"));
-            } else if (isVideo && changedPrefs.containsKey("videoPosts")) {
-                targetAudience = String.valueOf(mergedPrefs.get("videoPosts"));
-            } else if (hasUrl && changedPrefs.containsKey("externalUrls")) {
-                targetAudience = String.valueOf(mergedPrefs.get("externalUrls"));
+            boolean matchesChangedSetting = (isPhoto && changedPrefs.containsKey("photoPosts"))
+                    || (isVideo && changedPrefs.containsKey("videoPosts"))
+                    || (hasUrl && changedPrefs.containsKey("externalUrls"));
+            if (!matchesChangedSetting) {
+                continue;
             }
 
-            if ("private".equalsIgnoreCase(targetAudience)
-                    || "connections".equalsIgnoreCase(targetAudience)
-                    || "public".equalsIgnoreCase(targetAudience)) {
-                String normalized = targetAudience.toLowerCase(Locale.ROOT);
-                if (!normalized.equalsIgnoreCase(post.getAudience()) || post.isAudienceOverride()) {
-                    post.setAudience(normalized);
-                    post.setAudienceOverride(false);
-                    updatedPosts.add(post);
-                }
+            String normalized = resolveAudienceFromMediaPrefs(mergedPrefs, isPhoto, isVideo, hasUrl);
+            if (!normalized.equalsIgnoreCase(post.getAudience()) || post.isAudienceOverride()) {
+                post.setAudience(normalized);
+                post.setAudienceOverride(false);
+                updatedPosts.add(post);
             }
         }
         if (!updatedPosts.isEmpty()) {
@@ -968,8 +987,11 @@ public class SettingsService {
         Map<String, Object> prefs = getMediaPreferencesForUser(post.getAuthorId());
         boolean isVideo = isVideoMedia(post.getMedia(), post.getMediaUrl(), post.getMediaType());
         boolean isPhoto = isPhotoMedia(post.getMedia(), post.getMediaUrl(), post.getMediaType(), isVideo);
-        boolean hasUrl = hasExternalUrl(post.getTitle(), post.getContent());
+        boolean hasUrl = hasExternalUrl(post.getTitle(), post.getContent(), post.getMedia(), post.getMediaUrl(), post.getMediaType());
+        return resolveAudienceFromMediaPrefs(prefs, isPhoto, isVideo, hasUrl);
+    }
 
+    private String resolveAudienceFromMediaPrefs(Map<String, Object> prefs, boolean isPhoto, boolean isVideo, boolean hasUrl) {
         String photoMode = String.valueOf(prefs.get("photoPosts")).trim().toLowerCase(Locale.ROOT);
         String videoMode = String.valueOf(prefs.get("videoPosts")).trim().toLowerCase(Locale.ROOT);
         String urlMode = String.valueOf(prefs.get("externalUrls")).trim().toLowerCase(Locale.ROOT);
@@ -1044,7 +1066,7 @@ public class SettingsService {
 
         boolean isVideo = isVideoMedia(media, mediaUrl, mediaType);
         boolean isPhoto = isPhotoMedia(media, mediaUrl, mediaType, isVideo);
-        boolean hasUrl = hasExternalUrl(title, content);
+        boolean hasUrl = hasExternalUrl(title, content, media, mediaUrl, mediaType);
 
         if (photoPrivate && isPhoto) {
             return true;
@@ -1081,6 +1103,14 @@ public class SettingsService {
         if (resolvedUrl.isEmpty() || isVideo) return false;
         String kindLower = resolveMediaKind(media, mediaType);
         String urlLower = resolvedUrl.toLowerCase(Locale.ROOT);
+        if (kindLower.contains("link") || kindLower.contains("url")) {
+            return false;
+        }
+        if (urlLower.startsWith("data:audio/")
+                || urlLower.startsWith("data:application/")
+                || urlLower.matches(".*\\.(mp3|wav|m4a|aac|flac|pdf|doc|docx)(\\?.*)?$")) {
+            return false;
+        }
         return kindLower.contains("image")
                 || kindLower.contains("photo")
                 || urlLower.startsWith("data:image/")
@@ -1093,10 +1123,29 @@ public class SettingsService {
                 || (title != null && EXTERNAL_URL_PATTERN.matcher(title).find());
     }
 
+    private boolean hasExternalUrl(String title, String content, Map<String, Object> media, String mediaUrl, String mediaType) {
+        if (hasExternalUrl(title, content)) {
+            return true;
+        }
+        String kindLower = resolveMediaKind(media, mediaType);
+        if (kindLower.contains("link") || kindLower.contains("url")) {
+            return !resolveMediaUrl(media, mediaUrl).isEmpty();
+        }
+        return false;
+    }
+
     private String resolveMediaUrl(Map<String, Object> media, String mediaUrl) {
         String resolvedUrl = mediaUrl != null ? mediaUrl.trim() : "";
-        if (resolvedUrl.isEmpty() && media != null && media.get("url") != null) {
-            resolvedUrl = String.valueOf(media.get("url")).trim();
+        if (resolvedUrl.isEmpty() && media != null) {
+            for (String key : List.of("url", "srcUrl", "fileUrl", "downloadUrl", "imageUrl", "photoUrl", "videoUrl")) {
+                Object val = media.get(key);
+                if (val != null) {
+                    String s = String.valueOf(val).trim();
+                    if (!s.isEmpty()) {
+                        return s;
+                    }
+                }
+            }
         }
         return resolvedUrl;
     }

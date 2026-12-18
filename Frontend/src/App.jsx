@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useNavigate, useParams } from 'react-router-dom';
 import MainLayout from './layouts/MainLayout';
 import HomePage from './pages/HomePage';
 import EntertainmentsPage from './pages/EntertainmentsPage';
@@ -23,11 +23,37 @@ import ContactUsPage from './pages/ContactUsPage';
 import AboutUsPage from './pages/AboutUsPage';
 import NotFoundPage from './pages/NotFoundPage';
 import ScrollToTop from './components/common/ScrollToTop';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
 import SocialApp from './assets/Components/SocialApp';
 import AdminPage from './assets/Components/AdminPage';
 import CinematicIntro from './components/intro/CinematicIntro';
+
+function ProfileLinkRouter() {
+  const { profileName } = useParams();
+  const navigate = useNavigate();
+  const { isAuthenticated, loading } = useAuth();
+
+  useEffect(() => {
+    if (loading) return;
+    const profileId = decodeURIComponent(profileName || '').trim();
+    if (!profileId) {
+      navigate('/talents', { replace: true });
+      return;
+    }
+    const profileRoute = `/social/${encodeURIComponent(profileId)}/profile`;
+    if (isAuthenticated) {
+      navigate(profileRoute, { replace: true });
+      return;
+    }
+    navigate('/sign-in', {
+      replace: true,
+      state: { returnTo: profileRoute },
+    });
+  }, [isAuthenticated, loading, navigate, profileName]);
+
+  return null;
+}
 
 export default function App() {
   const [showIntro, setShowIntro] = useState(() => {
@@ -107,7 +133,7 @@ export default function App() {
             </Route>
 
             {/* Existing Social Frontend Platform (Isolated & Fully Functional) */}
-            <Route path=":profileName/profile" element={<SocialApp />} />
+            <Route path=":profileName/profile" element={<ProfileLinkRouter />} />
             <Route path="social" element={<SocialApp />} />
             <Route path="social/*" element={<SocialApp />} />
           </Routes>

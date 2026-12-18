@@ -87,6 +87,30 @@ class EndorsementServiceTest {
         );
     }
 
+    @Test
+    void allowsEndorsementsWhenProfilesHaveLargeBase64ProfileImages() {
+        saveProfile("OWNER02", "owner2@example.test", "Owner Two");
+        saveProfile("WRITER02", "writer2@example.test", "Writer Two");
+        String largeAvatar = "data:image/png;base64," + "A".repeat(40_000);
+        ProfileEntity ownerProfile = profileRepository.findByUserId("OWNER02").orElseThrow();
+        ownerProfile.setProfileImageUrl(largeAvatar);
+        profileRepository.saveAndFlush(ownerProfile);
+
+        ProfileEntity writerProfile = profileRepository.findByUserId("WRITER02").orElseThrow();
+        writerProfile.setProfileImageUrl(largeAvatar);
+        profileRepository.saveAndFlush(writerProfile);
+
+        Map<String, Object> created = endorsementService.createEndorsement(
+                "OWNER02",
+                Map.of("endorsementMessage", "Great work on set.", "visibility", "Public"),
+                "writer2@example.test"
+        );
+
+        assertEquals(largeAvatar, created.get("endorserProfileImage"));
+        assertEquals(largeAvatar, created.get("receiverProfileImage"));
+        assertEquals(0, endorsementService.getProfileEndorsements("   ", null).size());
+    }
+
     private void saveProfile(String userId, String email, String name) {
         UserAccountEntity account = new UserAccountEntity();
         account.setEmail(email);

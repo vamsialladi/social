@@ -238,7 +238,7 @@ export default function EditProfileModal({ profile, onClose, onSave }) {
               onChange={(e) => setFormData({ ...formData, headline: e.target.value })}
             />
             <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>
-              Appears right below your name across TrueHunt search and connections.
+              Appears right below your profile name across TrueHunt search and connections.
             </span>
           </div>
 

@@ -3467,7 +3467,7 @@
             ) : (
               <ul className="profile-people-list">
                 {people.map((person, index) => {
-                  const name = person.name || person.fullName || 'TrueHunt Member'
+                  const name = person.name || person.fullName || person.displayName
                   const avatar = person.profileImageUrl || person.avatar || person.profilePicture || person.imageUrl
                   const personId = person.userId || person.publicUserId || person.profileId || person.id || person.email || `${name}-${index}`
                   return (
@@ -3900,7 +3900,7 @@
               </div>
               <div className="artist-identity-content">
                 <div className="artist-name-row">
-                  <h2 id="preview-title">{profileDetails.name || 'Your name'}</h2>
+                  <h2 id="preview-title">{profileDetails.name || ''}</h2>
                   {!isOwnerView && (
                     <div className="profile-relationship-menu" ref={profileActionsRef}>
                       <button

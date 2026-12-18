@@ -105,7 +105,7 @@ function mapFallbackProfilesById(profiles = []) {
       .map((id) => String(id).trim().toLowerCase())
     const normalized = {
       id: String(profile.id || profile.userId || ''),
-      name: profile.name || profile.fullName || 'TrueHunt Member',
+      name: profile.name || profile.fullName || '',
       role: profile.role || profile.headline || profile.primaryCraft || '',
       image: profile.profileImageUrl || profile.avatar || '',
     }
@@ -1355,12 +1355,12 @@ function BlockedMembersView({ page, onBack }) {
               const profileId = blockedUserIds[index]
               if (profileResult.status !== 'fulfilled' || !profileResult.value) {
                 failedProfiles = true
-                return { id: profileId, name: 'TrueHunt Member', role: '', image: '' }
+                return { id: profileId, name: '', role: '', image: '' }
               }
               const profile = profileResult.value
               return {
                 id: profileId,
-                name: profile.name || profile.fullName || 'TrueHunt Member',
+                name: profile.name || profile.fullName || '',
                 role: profile.headline || profile.role || profile.primaryCraft || '',
                 image: profile.profileImageUrl || profile.avatar || '',
               }
@@ -1473,7 +1473,7 @@ function FollowingView({ page, onBack, onPageUpdate }) {
           const profile = result.status === 'fulfilled' && result.value ? result.value : {}
           profiles.push({
             id: followerId,
-            name: profile.name || profile.fullName || fallbackProfile?.name || 'TrueHunt Member',
+            name: profile.name || profile.fullName || fallbackProfile?.name || '',
             role: profile.headline || profile.role || profile.primaryCraft || fallbackProfile?.role || '',
             image: profile.profileImageUrl || profile.avatar || fallbackProfile?.image || '',
           })
@@ -2149,7 +2149,7 @@ function PageMemberFeedView({ page, posts, setPosts }) {
           const profile = result.status === 'fulfilled' && result.value ? result.value : {}
           profilesById.set(requestedId, {
             id: requestedId,
-            name: profile.name || profile.fullName || fallbackProfile?.name || 'TrueHunt Member',
+            name: profile.name || profile.fullName || fallbackProfile?.name || '',
             role: profile.headline || profile.role || profile.primaryCraft || fallbackProfile?.role || '',
             image: profile.profileImageUrl || profile.avatar || fallbackProfile?.image || '',
           })
@@ -2430,7 +2430,7 @@ function PageAnalyticsView({ page, posts, initialTab = 'Content' }) {
       return analyticsFollowerIds.map((id) => (
         fallbackById.get(id.trim().toLowerCase()) || {
           id,
-          name: 'TrueHunt Member',
+          name: '',
           role: '',
           image: '',
         }
@@ -2439,7 +2439,7 @@ function PageAnalyticsView({ page, posts, initialTab = 'Content' }) {
     return Array.isArray(page?.followerProfiles)
       ? page.followerProfiles.map((profile) => ({
         id: String(profile.id || profile.userId || ''),
-        name: profile.name || 'TrueHunt Member',
+        name: profile.name || '',
         role: profile.role || '',
         image: profile.profileImageUrl || profile.avatar || '',
       }))

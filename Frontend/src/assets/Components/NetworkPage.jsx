@@ -136,7 +136,7 @@ function getProfileName(...profiles) {
     ]
     const name = candidates
       .map((candidate) => String(candidate || '').trim().replace(/\s+/g, ' '))
-      .find((candidate) => candidate && !['truehunt member', 'cinema professional', 'member', 'profile'].includes(candidate.toLowerCase()))
+      .find((candidate) => candidate && !['cinema professional', 'member', 'profile'].includes(candidate.toLowerCase()))
     if (name) return name
   }
   return ''
@@ -144,7 +144,7 @@ function getProfileName(...profiles) {
 
 function getMutualConnectionsLabel(value) {
   const label = String(value || '').trim()
-  return ['truehunt member', 'cinema professional', 'member'].includes(label.toLowerCase())
+  return ['cinema professional', 'member'].includes(label.toLowerCase())
     ? ''
     : label
 }
@@ -2827,7 +2827,7 @@ function NetworkPage({ onMessage, onProfileSelect, currentUserIdentifiers = [], 
               <ul className="network-group-add-members-list">
                 {addGroupMemberProfiles.map((profile) => {
                   const profileId = getProfileKey(profile)
-                  const name = getProfileName(profile) || 'TrueHunt Member'
+                  const name = getProfileName(profile) || ''
                   const image = profile.profileImageUrl || profile.avatar || ''
                   const identityKeys = getProfileIdentityKeys(profile)
                   const isConnection = identityKeys.some((key) => creatorConnectionKeys.has(key))

@@ -24,7 +24,7 @@ function getProfileName(profile) {
   ]
   return candidates
     .map((candidate) => String(candidate || '').trim().replace(/\s+/g, ' '))
-    .find((name) => name && !['truehunt member', 'cinema professional', 'member'].includes(name.toLowerCase())) || ''
+    .find((name) => name && !['cinema professional', 'member'].includes(name.toLowerCase())) || ''
 }
 
 function getIdentityKeys(profile) {

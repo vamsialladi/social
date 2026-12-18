@@ -21,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
@@ -66,6 +67,9 @@ public class EndorsementService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getProfileEndorsements(String receiverIdentifier, String viewerIdentifier) {
+        if (receiverIdentifier == null || receiverIdentifier.isBlank()) {
+            return List.of();
+        }
         ProfileIdentity receiver;
         try {
             receiver = resolveProfile(receiverIdentifier);
@@ -188,25 +192,37 @@ public class EndorsementService {
         payload.put("endorsementMessage", message);
         payload.put("endorserName", endorser.name());
         payload.put("endorserProfileId", endorser.userId());
-        payload.put("endorserProfileImage", endorser.profileImage());
         payload.put("endorserProfession", endorser.profession());
         payload.put("receiverName", receiver.name());
         payload.put("receiverProfileId", receiver.userId());
-        payload.put("receiverProfileImage", receiver.profileImage());
         payload.put("createdDate", createdDate);
         payload.put("updatedDate", updatedAt.toString());
+        validatePayloadSize(payload);
+        if (endorser.profileImage() != null && endorser.profileImage().length() <= 2048) {
+            payload.put("endorserProfileImage", endorser.profileImage());
+        }
+        if (receiver.profileImage() != null && receiver.profileImage().length() <= 2048) {
+            payload.put("receiverProfileImage", receiver.profileImage());
+        }
         return payload;
     }
 
-    private String serializePayload(Map<String, Object> payload) {
+    private void validatePayloadSize(Map<String, Object> payload) {
         try {
             String serialized = objectMapper.writeValueAsString(payload);
             if (serialized.length() > MAX_PAYLOAD_LENGTH) {
                 throw new BadRequestException("Endorsement details are too large.");
             }
-            return serialized;
         } catch (BadRequestException error) {
             throw error;
+        } catch (Exception error) {
+            throw new BadRequestException("Endorsement details could not be saved.");
+        }
+    }
+
+    private String serializePayload(Map<String, Object> payload) {
+        try {
+            return objectMapper.writeValueAsString(payload);
         } catch (Exception error) {
             throw new BadRequestException("Endorsement details could not be saved.");
         }
@@ -221,7 +237,34 @@ public class EndorsementService {
         response.put("endorserProfileId", endorsement.getEndorserProfileId());
         response.put("createdAt", endorsement.getCreatedAt().toString());
         response.put("updatedAt", endorsement.getUpdatedAt().toString());
+        if (isBlankValue(response.get("endorserProfileImage"))) {
+            String img = lookupProfileImage(endorsement.getEndorserProfileId());
+            if (!img.isEmpty()) {
+                response.put("endorserProfileImage", img);
+            }
+        }
+        if (isBlankValue(response.get("receiverProfileImage"))) {
+            String img = lookupProfileImage(endorsement.getReceiverProfileId());
+            if (!img.isEmpty()) {
+                response.put("receiverProfileImage", img);
+            }
+        }
         return response;
+    }
+
+    private boolean isBlankValue(Object value) {
+        return value == null || String.valueOf(value).trim().isEmpty();
+    }
+
+    private String lookupProfileImage(String profileId) {
+        if (profileId == null || profileId.isBlank()) {
+            return "";
+        }
+        return profileRepository.findByUserId(profileId.trim())
+                .or(() -> profileRepository.findByEmail(profileId.trim()))
+                .map(ProfileEntity::getProfileImageUrl)
+                .filter(url -> url != null && !url.isBlank())
+                .orElse("");
     }
 
     private Map<String, Object> readPayload(EndorsementEntity endorsement) {
@@ -254,6 +297,14 @@ public class EndorsementService {
         UserAccountEntity account = userAccountRepository.findByPublicUserId(clean)
                 .or(() -> userAccountRepository.findByEmail(clean))
                 .orElse(null);
+        if (profile == null && account == null && clean.matches("^\\d+$")) {
+            try {
+                Long numericId = Long.parseLong(clean);
+                profile = profileRepository.findById(numericId).orElse(null);
+                account = userAccountRepository.findById(numericId).orElse(null);
+            } catch (NumberFormatException ignored) {
+            }
+        }
         if (profile == null && account == null) {
             throw new ResourceNotFoundException("Profile", "id", clean);
         }
@@ -264,6 +315,15 @@ public class EndorsementService {
         String clean = cleanIdentifier(identifier);
         UserAccountEntity account = userAccountRepository.findByEmail(clean)
                 .or(() -> userAccountRepository.findByPublicUserId(clean))
+                .or(() -> {
+                    if (clean.matches("^\\d+$")) {
+                        try {
+                            return userAccountRepository.findById(Long.parseLong(clean));
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                    return Optional.empty();
+                })
                 .orElseThrow(() -> new UnauthorizedException("A valid sign-in is required to endorse a profile."));
         ProfileEntity profile = profileRepository.findByEmail(account.getEmail())
                 .or(() -> profileRepository.findByUserId(account.getPublicUserId()))
@@ -316,7 +376,14 @@ public class EndorsementService {
         if (identifier == null || identifier.isBlank()) {
             throw new BadRequestException("A profile ID is required.");
         }
-        return identifier.trim();
+        String clean = identifier.trim();
+        if (clean.contains("%40")) {
+            try {
+                clean = java.net.URLDecoder.decode(clean, java.nio.charset.StandardCharsets.UTF_8).trim();
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        return clean;
     }
 
     private String firstNonblank(String... values) {

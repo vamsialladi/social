@@ -8,6 +8,7 @@ import com.truehunt.social.model.PostEntity;
 import com.truehunt.social.repository.NetworkProfileRepository;
 import com.truehunt.social.repository.PostRepository;
 import com.truehunt.social.service.JobService;
+import com.truehunt.social.service.PostService;
 import com.truehunt.social.service.SettingsService;
 import com.truehunt.social.service.TalentService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +31,8 @@ public class SearchController {
     private final TalentService talentService;
     private final JobService jobService;
     private final SettingsService settingsService;
+    @Autowired(required = false)
+    private PostService postService;
 
     public SearchController(PostRepository postRepository,
                             NetworkProfileRepository networkProfileRepository,
@@ -72,8 +75,10 @@ public class SearchController {
                 .collect(Collectors.toList());
 
         List<Map<String, Object>> matchedPosts = postRepository.findAll().stream()
-                .filter(p -> !"private".equalsIgnoreCase(p.getAudience())
-                        && !"connections".equalsIgnoreCase(p.getAudience()))
+                .filter(p -> postService != null
+                        ? postService.isPostAccessibleToCaller(p, caller)
+                        : (!"private".equalsIgnoreCase(p.getAudience())
+                                && !"connections".equalsIgnoreCase(p.getAudience())))
                 .filter(p -> q.isEmpty() ||
                         (p.getContent() != null && p.getContent().toLowerCase().contains(q)) ||
                         (p.getTitle() != null && p.getTitle().toLowerCase().contains(q)) ||

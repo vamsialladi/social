@@ -158,7 +158,7 @@ function normalizeConnectionProfile(profile) {
   const profileId = getConnectionProfileId(profile)
   if (!profileId) return null
 
-  const name = String(profile?.name || '').trim() || 'TrueHunt Member'
+  const name = String(profile?.name || '').trim()
   const profileImageUrl = profile?.profileImageUrl || profile?.avatar || ''
   const initials = profile?.initials
     || name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()
@@ -176,7 +176,7 @@ function normalizeConnectionProfile(profile) {
 
 function getProfilePhotoByName(name, profiles) {
   const normalizedName = String(name || '').trim().toLowerCase()
-  if (!normalizedName || ['truehunt member', 'cinema professional', 'member'].includes(normalizedName)) {
+  if (!normalizedName || ['cinema professional', 'member'].includes(normalizedName)) {
     return ''
   }
   const profile = profiles.find((candidate) => (
@@ -409,6 +409,12 @@ function Home({
   const [draft, setDraft] = useState('')
   const [draftType, setDraftType] = useState('post')
   const [draftAudience, setDraftAudience] = useState('public')
+  const [isAudienceOverridden, setIsAudienceOverridden] = useState(false)
+  const [mediaPreferences, setMediaPreferences] = useState({
+    photoPosts: 'public',
+    videoPosts: 'public',
+    externalUrls: 'public',
+  })
   const [draftMedia, setDraftMedia] = useState(null)
   const [mediaSelectionError, setMediaSelectionError] = useState('')
   const [editingPost, setEditingPost] = useState(null)
@@ -421,7 +427,7 @@ function Home({
   const mediaUrlsRef = useRef([])
   const mediaSafety = useMediaSafety(draftMedia?.file)
 
-  const name = profileDetails.name.trim() || 'Your name'
+  const name = profileDetails.name.trim()
   const profileLocation = getProfileLocationSummary(profileDetails)
   const isOwnPost = useCallback((post) => {
     if (!post) return false
@@ -444,7 +450,7 @@ function Home({
 
     const authorName = String(post.authorName || '').trim().toLowerCase()
     const ownName = String(profileDetails.name || '').trim().toLowerCase()
-    const genericNames = ['cinema professional', 'truehunt member', 'truehunt user', 'your name', 'member', 'talent scout', 'talent']
+    const genericNames = ['cinema professional', 'truehunt user', 'member', 'talent scout', 'talent']
     if (authorName && ownName && authorName === ownName && !genericNames.includes(authorName)) return true
     return false
   }, [accountEmail, currentUserId, profileDetails.email, profileDetails.id, profileDetails.name, profileDetails.userId, stableCurrentUserIdentifiers])
@@ -596,6 +602,56 @@ function Home({
     }
   }, [postLikesDialog])
 
+  const effectiveDraftAudience = useMemo(() => {
+    if (isAudienceOverridden || editingPost) return draftAudience
+    const isVideo = draftMedia?.kind === 'video'
+    const isPhoto = Boolean(draftMedia) && !isVideo && draftMedia?.kind !== 'audio'
+    const hasUrl = /(https?:\/\/\S+|www\.\S+)/i.test(draft || '')
+    const photoMode = String(mediaPreferences.photoPosts || 'public').toLowerCase()
+    const videoMode = String(mediaPreferences.videoPosts || 'public').toLowerCase()
+    const urlMode = String(mediaPreferences.externalUrls || 'public').toLowerCase()
+    if ((isPhoto && photoMode === 'private')
+      || (isVideo && videoMode === 'private')
+      || (hasUrl && urlMode === 'private')) {
+      return 'private'
+    }
+    if ((isPhoto && photoMode === 'connections')
+      || (isVideo && videoMode === 'connections')
+      || (hasUrl && urlMode === 'connections')) {
+      return 'connections'
+    }
+    return 'public'
+  }, [draft, draftAudience, draftMedia, editingPost, isAudienceOverridden, mediaPreferences])
+
+  useEffect(() => {
+    if (!isAuthenticated) return undefined
+    let isCurrent = true
+    async function loadMediaPreferences() {
+      try {
+        const settings = await api.getSettings()
+        if (isCurrent && settings?.mediaPreferences) {
+          setMediaPreferences((prev) => ({ ...prev, ...settings.mediaPreferences }))
+        }
+      } catch {
+        // ignore
+      }
+    }
+    function handleSettingsUpdated(event) {
+      const next = event?.detail?.mediaPreferences
+      if (next) {
+        setMediaPreferences((prev) => ({ ...prev, ...next }))
+      } else {
+        void loadMediaPreferences()
+      }
+    }
+    void loadMediaPreferences()
+    window.addEventListener('truehunt-settings-updated', handleSettingsUpdated)
+    return () => {
+      isCurrent = false
+      window.removeEventListener('truehunt-settings-updated', handleSettingsUpdated)
+    }
+  }, [isAuthenticated, accountEmail])
+
   useEffect(() => {
     let isCurrent = true
     async function loadPosts() {
@@ -737,7 +793,7 @@ function Home({
               uniqueConnections.set(getConnectionProfileId(existing), {
                 ...existing,
                 ...normalizedProfile,
-                name: normalizedProfile.name === 'TrueHunt Member'
+                name: !normalizedProfile.name
                   ? existing.name
                   : normalizedProfile.name,
                 profileImageUrl: normalizedProfile.profileImageUrl || existing.profileImageUrl,
@@ -846,7 +902,7 @@ function Home({
               ? {
                   ...item,
                   ...profile,
-                  name: profile.name === 'TrueHunt Member' ? item.name : profile.name,
+                  name: !profile.name ? item.name : profile.name,
                   profileImageUrl: profile.profileImageUrl || item.profileImageUrl,
                   avatar: profile.profileImageUrl || item.avatar,
                 }
@@ -888,12 +944,17 @@ function Home({
   }
 
   function startEditingPost(post) {
+    if (post.investorProfileId) {
+      openInvestorRequest()
+      return
+    }
     if (draftMedia?.file) URL.revokeObjectURL(draftMedia.url)
     const media = getPostPreviewMedia(post)
     setEditingPost(post)
     setDraft(post.content || post.text || post.body || post.caption || post.description || '')
     setDraftType(post.type || 'post')
     setDraftAudience(post.audience || 'public')
+    setIsAudienceOverridden(false)
     setDraftMedia(media
       ? {
         url: media.url,
@@ -914,6 +975,7 @@ function Home({
     setDraftMedia(null)
     setDraftType('post')
     setDraftAudience('public')
+    setIsAudienceOverridden(false)
     setEditingPost(null)
     setIsAudienceMenuOpen(false)
     setIsComposerOpen(false)
@@ -960,7 +1022,7 @@ function Home({
               title: editingPost.title || null,
               type: draftType,
               media,
-              audience: draftAudience,
+              ...(isAudienceOverridden ? { audience: draftAudience } : {}),
             })
         const updated = {
           ...editingPost,
@@ -971,7 +1033,7 @@ function Home({
           content,
           type: draftType,
           media: media || response.media || editingPost.media,
-          audience: draftAudience,
+          audience: response.audience || effectiveDraftAudience,
         }
         setPosts((currentPosts) => currentPosts.map((post) => (
           String(post.id) === String(updated.id) ? updated : post
@@ -1005,13 +1067,13 @@ function Home({
           content,
           type: draftType,
           media: uploadedMedia,
-          audience: draftAudience,
+          ...(isAudienceOverridden ? { audience: draftAudience } : {}),
         })
         const created = {
           ...response,
           authorId: response.authorId || currentUserId,
           authorAvatar: response.authorAvatar || profilePreview,
-          audience: draftAudience,
+          audience: response.audience || effectiveDraftAudience,
         }
         setPosts((currentPosts) => [created, ...currentPosts])
         onOwnPostCreated?.(created)
@@ -1026,7 +1088,7 @@ function Home({
           localOnly: true,
           content,
           type: draftType,
-          audience: draftAudience,
+          audience: effectiveDraftAudience,
           media: draftMedia,
           createdAt: new Date().toLocaleString(),
         }
@@ -1039,6 +1101,7 @@ function Home({
     setDraftMedia(null)
     setDraftType('post')
     setDraftAudience('public')
+    setIsAudienceOverridden(false)
     setEditingPost(null)
     setIsAudienceMenuOpen(false)
     setIsComposerOpen(false)
@@ -1065,6 +1128,7 @@ function Home({
     if (!editingPost) {
       setDraftType(activeNavigation === 'opportunities' ? 'opportunity' : 'post')
       setDraftAudience('public')
+      setIsAudienceOverridden(false)
     }
     setIsAudienceMenuOpen(false)
     setIsComposerOpen(true)
@@ -1222,7 +1286,7 @@ function Home({
       setInvestorRequestError('')
       setIsInvestorSearchOpen(false)
       setActiveNavigation('home')
-      setIsInvestorRequestOpen(true)
+      setIsInvestorRequestOpen(false)
     }
 
     window.addEventListener('truehunt-investor-profile-deleted', handleInvestorProfileDeleted)
@@ -1337,6 +1401,13 @@ function Home({
           ...current.filter((post) => String(post.id) !== String(result.feedPost.id)),
         ])
         onOwnPostCreated?.(result.feedPost)
+      }
+      if (result.id) {
+        setInvestorListings((current) => current.map((listing) => (
+          String(listing.id) === String(result.id)
+            ? { ...listing, ...result, isMine: true }
+            : listing
+        )))
       }
       setIsInvestorRequestOpen(false)
       setIsInvestorSearchOpen(false)
@@ -1889,7 +1960,7 @@ function Home({
 
     const blockedUser = {
       identity,
-      name: blockTarget.authorName || 'TrueHunt member',
+      name: blockTarget.authorName || '',
       email: blockTarget.authorEmail || '',
       photo: getPostAuthorAvatar(blockTarget),
       reason,
@@ -2217,7 +2288,7 @@ function Home({
       ...authorProfile,
       id: resolvedId,
       userId: resolvedId,
-      name: authorProfile?.name || authorName || 'TrueHunt member',
+      name: authorProfile?.name || authorName || '',
       profileImageUrl: authorAvatar,
       avatar: authorAvatar,
     })
@@ -2822,13 +2893,22 @@ function Home({
                       </header>
                       <p>{listing.description}</p>
                       {listing.isMine && (
-                        <button
-                          className="home-investor-listing-delete"
-                          type="button"
-                          onClick={() => void handleDeleteInvestorListing(listing)}
-                        >
-                          Delete my investor post
-                        </button>
+                        <div className="home-investor-listing-actions">
+                          <button
+                            className="home-investor-listing-dismiss"
+                            type="button"
+                            onClick={openInvestorRequest}
+                          >
+                            Edit my profile
+                          </button>
+                          <button
+                            className="home-investor-listing-delete"
+                            type="button"
+                            onClick={() => void handleDeleteInvestorListing(listing)}
+                          >
+                            Delete my investor post
+                          </button>
+                        </div>
                       )}
                       {!listing.isMine && (
                         <>
@@ -2954,12 +3034,12 @@ function Home({
                         aria-expanded={isAudienceMenuOpen}
                         onClick={() => setIsAudienceMenuOpen((isOpen) => !isOpen)}
                       >
-                        {draftAudience === 'private'
+                        {effectiveDraftAudience === 'private'
                           ? <LockKeyhole size={15} aria-hidden="true" />
-                          : draftAudience === 'connections'
+                          : effectiveDraftAudience === 'connections'
                             ? <UsersRound size={15} aria-hidden="true" />
                             : <Globe size={15} aria-hidden="true" />}
-                        {draftAudience === 'connections' ? 'Connections only' : draftAudience === 'private' ? 'Private' : 'Public'}
+                        {effectiveDraftAudience === 'connections' ? 'Connections only' : effectiveDraftAudience === 'private' ? 'Private' : 'Public'}
                         <ChevronDown size={14} aria-hidden="true" />
                       </button>
                       {isAudienceMenuOpen && (
@@ -2974,9 +3054,10 @@ function Home({
                               key={value}
                               type="button"
                               role="menuitemradio"
-                              aria-checked={draftAudience === value}
+                              aria-checked={effectiveDraftAudience === value}
                               onClick={() => {
                                 setDraftAudience(value)
+                                setIsAudienceOverridden(true)
                                 setIsAudienceMenuOpen(false)
                               }}
                             >
@@ -4376,7 +4457,7 @@ function Home({
           ) : profileViewers.length ? (
             <ul className="home-profile-viewers-list">
               {profileViewers.map((profile) => {
-                const profileName = profile.name || 'TrueHunt member'
+                const profileName = profile.name || ''
                 const profileImage = profile.profileImageUrl || profile.avatar || ''
                 const profileHeadline = profile.headline || profile.role || ''
                 const initials = profileName
@@ -4467,7 +4548,7 @@ function Home({
                       checked={investorRequest.role === role}
                       onChange={(event) => setInvestorRequest((current) => ({ ...current, role: event.target.value }))}
                       required
-                      disabled={isSubmittingInvestorRequest || investorRequestStatus === 'PUBLISHED'}
+                      disabled={isSubmittingInvestorRequest}
                     />
                     <span>{role}</span>
                   </label>
@@ -4482,7 +4563,7 @@ function Home({
                 onChange={(event) => setInvestorRequest((current) => ({ ...current, name: event.target.value }))}
                 maxLength={120}
                 required
-                disabled={isSubmittingInvestorRequest || investorRequestStatus === 'PUBLISHED'}
+                disabled={isSubmittingInvestorRequest}
               />
             </label>
             <label className="home-application-field">
@@ -4494,7 +4575,7 @@ function Home({
                 placeholder="For example, ₹10,00,000"
                 maxLength={100}
                 required
-                disabled={isSubmittingInvestorRequest || investorRequestStatus === 'PUBLISHED'}
+                disabled={isSubmittingInvestorRequest}
               />
             </label>
             <label className="home-application-field">
@@ -4506,7 +4587,7 @@ function Home({
                 maxLength={1000}
                 rows={4}
                 required
-                disabled={isSubmittingInvestorRequest || investorRequestStatus === 'PUBLISHED'}
+                disabled={isSubmittingInvestorRequest}
               />
             </label>
             <label className="home-investor-consent">
@@ -4515,7 +4596,7 @@ function Home({
                 checked={investorRequest.consentAccepted}
                 onChange={(event) => setInvestorRequest((current) => ({ ...current, consentAccepted: event.target.checked }))}
                 required
-                disabled={isSubmittingInvestorRequest || investorRequestStatus === 'PUBLISHED'}
+                disabled={isSubmittingInvestorRequest}
               />
               <span>I confirm these details are correct and agree to publish my name, role, description, and budget on TrueHunt. Contact details are not requested or published.</span>
             </label>
@@ -4537,11 +4618,11 @@ function Home({
               <button
                 className="home-application-submit"
                 type="submit"
-                disabled={isSubmittingInvestorRequest || investorRequestStatus === 'PUBLISHED'}
+                disabled={isSubmittingInvestorRequest}
               >
                 {isSubmittingInvestorRequest
                   ? 'Publishing…'
-                  : investorRequestStatus === 'PUBLISHED' ? 'Published' : 'Publish profile'}
+                  : investorRequestStatus === 'PUBLISHED' ? 'Save changes' : 'Publish profile'}
               </button>
             </div>
           </form>
@@ -4773,7 +4854,7 @@ function Home({
             ) : postLikers.length ? (
               <ul className="home-post-likers-list">
                 {postLikers.map((liker) => {
-                  const likerName = String(liker.name || 'TrueHunt member').trim()
+                  const likerName = String(liker.name || '').trim()
                   const likerImage = liker.profileImageUrl || liker.avatar || ''
                   const likerId = getConnectionProfileId(liker)
                   const isCurrentUser = isSameConnectionProfile(liker, {

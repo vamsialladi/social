@@ -142,6 +142,54 @@ class InvestorAccessServiceTest {
     }
 
     @Test
+    void updatesPublishedInvestorProfileAndItsFeedPost() {
+        InvestorAccessRequestRepository requestRepository = mock(InvestorAccessRequestRepository.class);
+        UserAccountRepository userAccountRepository = mock(UserAccountRepository.class);
+        PostService postService = mock(PostService.class);
+        String email = "investor@example.com";
+        InvestorAccessRequestEntity existing = new InvestorAccessRequestEntity();
+        existing.setId(12L);
+        existing.setApplicantAccountId(7L);
+        existing.setApplicantEmail(email);
+        existing.setMobileNumber("5551234567");
+        existing.setFeedPostId(21L);
+        existing.setStatus("PUBLISHED");
+        when(userAccountRepository.findByEmail(email)).thenReturn(Optional.of(new UserAccountEntity()));
+        when(requestRepository.findFirstByApplicantEmailIgnoreCaseOrderByCreatedAtDesc(email))
+                .thenReturn(Optional.of(existing));
+        when(requestRepository.save(any(InvestorAccessRequestEntity.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(postService.updatePost(eq("21"), any(CreatePostRequest.class), eq(email)))
+                .thenReturn(Map.of("id", 21L, "content", "updated feed post"));
+
+        InvestorAccessRequestDto request = new InvestorAccessRequestDto();
+        request.setName("Ava Investor");
+        request.setBudget("$250,000");
+        request.setRole("Investor");
+        request.setDescription("Backing new independent film projects.");
+        request.setConsentAccepted(true);
+
+        Map<String, Object> result = new InvestorAccessService(
+                requestRepository,
+                userAccountRepository,
+                postService,
+                mock(ConversationService.class),
+                mock(NotificationService.class)
+        ).submit(email, request);
+
+        assertEquals("Ava Investor", result.get("name"));
+        assertEquals("$250,000", result.get("budget"));
+        assertEquals("5551234567", result.get("mobileNumber"));
+        assertEquals(Map.of("id", 21L, "content", "updated feed post"), result.get("feedPost"));
+        ArgumentCaptor<CreatePostRequest> feedPostCaptor = ArgumentCaptor.forClass(CreatePostRequest.class);
+        verify(postService).updatePost(eq("21"), feedPostCaptor.capture(), eq(email));
+        assertEquals(12L, feedPostCaptor.getValue().getInvestorProfileId());
+        assertEquals("Role: Investor\nInvestment budget: ₹250,000\n\nBacking new independent film projects.",
+                feedPostCaptor.getValue().getContent());
+        verify(postService, never()).createPost(any(CreatePostRequest.class), eq(email));
+    }
+
+    @Test
     void publicListingsExcludeContactAndAccountIdentifiers() {
         InvestorAccessRequestRepository requestRepository = mock(InvestorAccessRequestRepository.class);
         InvestorAccessRequestEntity entity = new InvestorAccessRequestEntity();

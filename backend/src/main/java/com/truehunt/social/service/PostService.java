@@ -633,16 +633,28 @@ public class PostService {
             return List.of();
         }
         String key = requireStorageKey(userIdentity, "Sign in to view saved posts.");
+        boolean callerIsAdmin = isCurrentUserAdmin();
+        Set<String> callerIdentities = callerIsAdmin ? Set.of() : resolveOptionalCallerIdentities(userIdentity);
+        Set<String> connectedTargetIds = (!callerIsAdmin && relationshipRepository != null && !callerIdentities.isEmpty())
+                ? resolveConnectedTargetIds(callerIdentities)
+                : Set.of();
         List<SavedPostEntity> savedEntries = savedPostRepository.findAllByUserEmailIgnoreCaseOrderBySavedAtDesc(key);
         List<Map<String, Object>> result = new ArrayList<>();
         for (SavedPostEntity entry : savedEntries) {
             Optional<PostEntity> livePost = postRepository.findById(entry.getPostId());
-            if (livePost.isPresent()) {
+            if (livePost.isPresent() && (callerIsAdmin || isAudienceAllowed(livePost.get(), callerIdentities, connectedTargetIds))) {
                 Map<String, Object> dto = toUserAwareDto(livePost.get(), userIdentity);
                 dto.put("saved", true);
                 dto.put("ownerRemoved", false);
                 dto.put("savedAt", entry.getSavedAt() != null ? entry.getSavedAt().toString() : "");
                 result.add(dto);
+            } else if (livePost.isPresent()) {
+                Map<String, Object> unavailable = new LinkedHashMap<>();
+                unavailable.put("id", String.valueOf(entry.getPostId()));
+                unavailable.put("saved", true);
+                unavailable.put("ownerRemoved", true);
+                unavailable.put("savedAt", entry.getSavedAt() != null ? entry.getSavedAt().toString() : "");
+                result.add(unavailable);
             } else {
                 Map<String, Object> snapshot = parseJsonMap(entry.getSnapshotJson());
                 snapshot.putIfAbsent("id", String.valueOf(entry.getPostId()));
@@ -1484,6 +1496,20 @@ public class PostService {
 
     // ==================== HELPERS ====================
 
+    public boolean isPostAccessibleToCaller(PostEntity post, String userIdentity) {
+        if (post == null) {
+            return false;
+        }
+        if (isCurrentUserAdmin()) {
+            return true;
+        }
+        Set<String> callerIdentities = resolveOptionalCallerIdentities(userIdentity);
+        Set<String> connectedTargetIds = (relationshipRepository != null && !callerIdentities.isEmpty())
+                ? resolveConnectedTargetIds(callerIdentities)
+                : Set.of();
+        return isAudienceAllowed(post, callerIdentities, connectedTargetIds);
+    }
+
     private boolean isPostVisibleToCaller(
             PostEntity post,
             Set<String> callerIdentities,
@@ -1952,11 +1978,16 @@ public class PostService {
             }
         }
         if (p != null) {
-            if (p.getUserId() != null && !p.getUserId().isBlank()) {
-                set.add(p.getUserId().trim().toLowerCase(Locale.ROOT));
+            String pid = p.getUserId() != null ? p.getUserId().trim().toLowerCase(Locale.ROOT) : "";
+            String pEmail = p.getEmail() != null ? p.getEmail().trim().toLowerCase(Locale.ROOT) : "";
+            if (!pid.isEmpty()) {
+                set.add(pid);
             }
-            if (p.getEmail() != null && !p.getEmail().isBlank()) {
-                set.add(p.getEmail().trim().toLowerCase(Locale.ROOT));
+            if (!pEmail.isEmpty()) {
+                set.add(pEmail);
+            }
+            if ("1000001".equals(pid) || "pro@truehunt.in".equals(pEmail)) {
+                set.add("me");
             }
         }
         return set;

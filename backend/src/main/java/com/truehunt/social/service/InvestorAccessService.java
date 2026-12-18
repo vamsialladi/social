@@ -67,7 +67,28 @@ public class InvestorAccessService {
                 .findFirstByApplicantEmailIgnoreCaseOrderByCreatedAtDesc(email)
                 .orElse(null);
         if (latest != null && "PUBLISHED".equals(latest.getStatus())) {
-            return toMap(latest);
+            latest.setName(request.getName().trim());
+            latest.setBudget(request.getBudget().trim());
+            latest.setRole(request.getRole().trim());
+            latest.setDescription(request.getDescription().trim());
+            InvestorAccessRequestEntity updated = requestRepository.save(latest);
+
+            CreatePostRequest feedPostRequest = buildFeedPostRequest(updated);
+            Map<String, Object> feedPost;
+            if (updated.getFeedPostId() == null) {
+                feedPost = postService.createPost(feedPostRequest, email);
+                updated.setFeedPostId(Long.parseLong(String.valueOf(feedPost.get("id"))));
+                updated = requestRepository.save(updated);
+            } else {
+                feedPost = postService.updatePost(
+                        String.valueOf(updated.getFeedPostId()),
+                        feedPostRequest,
+                        email
+                );
+            }
+            Map<String, Object> result = toMap(updated);
+            result.put("feedPost", feedPost);
+            return result;
         }
 
         InvestorAccessRequestEntity entity = latest != null && !"REJECTED".equals(latest.getStatus())
@@ -84,6 +105,16 @@ public class InvestorAccessService {
         entity.setStatus("PUBLISHED");
         InvestorAccessRequestEntity published = requestRepository.save(entity);
 
+        CreatePostRequest feedPostRequest = buildFeedPostRequest(published);
+        Map<String, Object> feedPost = postService.createPost(feedPostRequest, email);
+        published.setFeedPostId(Long.parseLong(String.valueOf(feedPost.get("id"))));
+        published = requestRepository.save(published);
+        Map<String, Object> result = toMap(published);
+        result.put("feedPost", feedPost);
+        return result;
+    }
+
+    private CreatePostRequest buildFeedPostRequest(InvestorAccessRequestEntity published) {
         CreatePostRequest feedPostRequest = new CreatePostRequest();
         feedPostRequest.setType("post");
         feedPostRequest.setInvestorProfileId(published.getId());
@@ -93,12 +124,7 @@ public class InvestorAccessService {
             content += "\nInvestment budget: " + formatBudgetForDisplay(published.getBudget());
         }
         feedPostRequest.setContent(content + "\n\n" + published.getDescription());
-        Map<String, Object> feedPost = postService.createPost(feedPostRequest, email);
-        published.setFeedPostId(Long.parseLong(String.valueOf(feedPost.get("id"))));
-        published = requestRepository.save(published);
-        Map<String, Object> result = toMap(published);
-        result.put("feedPost", feedPost);
-        return result;
+        return feedPostRequest;
     }
 
     @Transactional(readOnly = true)

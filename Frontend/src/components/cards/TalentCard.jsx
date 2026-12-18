@@ -7,6 +7,7 @@ import api from '../../api';
 export default function TalentCard({ talent }) {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
+  const profileRouteId = talent.publicUserId || talent.userId || talent.profileId || talent.id;
   const [isConnected, setIsConnected] = useState(Boolean(talent.isConnected || talent.connected));
   const [isConnecting, setIsConnecting] = useState(false);
 
@@ -24,8 +25,21 @@ export default function TalentCard({ talent }) {
   }, [talent.userId, talent.id]);
 
   const openSocialProfile = () => {
-    const destination = isAuthenticated ? '/social/profile' : '/sign-in';
-    navigate(destination, { state: { connectTalent: talent } });
+    const routeProfileId = talent.publicUserId || talent.userId || talent.profileId || talent.id;
+    if (!routeProfileId) return;
+
+    const profileRoute = `/social/${encodeURIComponent(routeProfileId)}/profile`;
+    if (!isAuthenticated) {
+      navigate('/sign-in', {
+        state: {
+          connectTalent: talent,
+          returnTo: profileRoute,
+        },
+      });
+      return;
+    }
+
+    navigate(profileRoute, { state: { connectTalent: talent } });
   };
 
   const handleConnect = async (e) => {
@@ -151,7 +165,7 @@ export default function TalentCard({ talent }) {
           {/* Name & Primary Role */}
           <div style={{ marginBottom: '10px' }}>
             <Link 
-              to={`/talents/${talent.id}`} 
+              to={`/talents/${encodeURIComponent(profileRouteId || talent.id)}`}
               style={{ textDecoration: 'none' }}
             >
               <h3 

@@ -1,4 +1,4 @@
 -------------------------------------------------------------------------------
 Test set: com.truehunt.social.service.PostServiceOpportunityModerationTest
 -------------------------------------------------------------------------------
-Tests run: 21, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.047 s -- in com.truehunt.social.service.PostServiceOpportunityModerationTest
+Tests run: 21, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.081 s -- in com.truehunt.social.service.PostServiceOpportunityModerationTest

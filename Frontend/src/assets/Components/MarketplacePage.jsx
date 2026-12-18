@@ -604,7 +604,7 @@ export default function MarketplacePage() {
                       ? <img src={profile.avatar} alt="" />
                       : <span>{(profile.name || 'T').slice(0, 1).toUpperCase()}</span>}
                   </div>
-                  <strong>{profile.name || 'TrueHunt Member'}</strong>
+                  <strong>{profile.name || ''}</strong>
                   <Link to={`/social/${encodeURIComponent(profile.id)}/profile`}>
                     View profile
                   </Link>

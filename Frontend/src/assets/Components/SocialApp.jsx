@@ -1378,7 +1378,7 @@ function Navigation({
 }
 
 export default function SocialApp() {
-  const { isAuthenticated, user, logout } = useAuth()
+  const { isAuthenticated, loading: authLoading, user, logout } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const isAdmin = String(user?.role || '').trim().toUpperCase() === 'ADMIN'
@@ -1925,6 +1925,15 @@ export default function SocialApp() {
       window.scrollTo(0, 0)
       setActiveNavigationState('profile')
 
+      if (authLoading) return undefined
+      if (!isAuthenticated) {
+        navigate('/sign-in', {
+          replace: true,
+          state: { returnTo: `${location.pathname}${location.search}` },
+        })
+        return undefined
+      }
+
       if (!routeProfileId || myProfileIdsRef.current.includes(routeProfileId.toLowerCase())) {
         setViewingCandidateProfile(null)
         return undefined
@@ -1977,7 +1986,7 @@ export default function SocialApp() {
       setActiveNavigationState(nextNav)
     }
     return undefined
-  }, [location.pathname, location.key])
+  }, [authLoading, isAuthenticated, location.pathname, location.search, location.key, navigate])
 
   useEffect(() => {
     function restoreNavigation() {

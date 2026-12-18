@@ -311,45 +311,43 @@ public class TalentService {
 
     private void applyCallerConnectionState(TalentDto dto, String callerIdentifier) {
         ConnectionService connService = connectionServiceProvider != null ? connectionServiceProvider.getIfAvailable() : null;
-        if (connService == null || callerIdentifier == null || callerIdentifier.isBlank()) {
-            filterPostsForCaller(dto, null);
-            return;
-        }
-        Set<String> callerIds = connService.resolveAllUserIdentifiers(callerIdentifier);
-        Set<String> targetIds = new LinkedHashSet<>(connService.resolveAllUserIdentifiers(dto.getUserId()));
-        if (dto.getEmail() != null && !dto.getEmail().isBlank()) {
-            targetIds.addAll(connService.resolveAllUserIdentifiers(dto.getEmail()));
-        }
+        if (connService != null && callerIdentifier != null && !callerIdentifier.isBlank()) {
+            Set<String> callerIds = connService.resolveAllUserIdentifiers(callerIdentifier);
+            Set<String> targetIds = new LinkedHashSet<>(connService.resolveAllUserIdentifiers(dto.getUserId()));
+            if (dto.getEmail() != null && !dto.getEmail().isBlank()) {
+                targetIds.addAll(connService.resolveAllUserIdentifiers(dto.getEmail()));
+            }
 
-        if (relationshipRepository != null && !callerIds.isEmpty() && !targetIds.isEmpty()) {
-            List<UserProfileRelationshipEntity> rels = relationshipRepository.findAll();
-            boolean connected = false;
-            boolean outgoingPending = false;
-            boolean incomingPending = false;
-            for (UserProfileRelationshipEntity r : rels) {
-                String owner = r.getOwnerUserId() != null ? r.getOwnerUserId().trim().toLowerCase(Locale.ROOT) : "";
-                String target = r.getTargetProfileId() != null ? r.getTargetProfileId().trim().toLowerCase(Locale.ROOT) : "";
-                boolean matchPair = (callerIds.contains(owner) && targetIds.contains(target))
-                        || (targetIds.contains(owner) && callerIds.contains(target));
-                if (!matchPair) {
-                    continue;
-                }
-                if (r.isConnected() || "ACCEPTED".equalsIgnoreCase(r.getStatus())) {
-                    connected = true;
-                } else if ("PENDING".equalsIgnoreCase(r.getStatus())) {
-                    String sender = r.getSenderUserId() != null ? r.getSenderUserId().trim().toLowerCase(Locale.ROOT) : owner;
-                    if (callerIds.contains(sender)) {
-                        outgoingPending = true;
-                    } else {
-                        incomingPending = true;
+            if (relationshipRepository != null && !callerIds.isEmpty() && !targetIds.isEmpty()) {
+                List<UserProfileRelationshipEntity> rels = relationshipRepository.findAll();
+                boolean connected = false;
+                boolean outgoingPending = false;
+                boolean incomingPending = false;
+                for (UserProfileRelationshipEntity r : rels) {
+                    String owner = r.getOwnerUserId() != null ? r.getOwnerUserId().trim().toLowerCase(Locale.ROOT) : "";
+                    String target = r.getTargetProfileId() != null ? r.getTargetProfileId().trim().toLowerCase(Locale.ROOT) : "";
+                    boolean matchPair = (callerIds.contains(owner) && targetIds.contains(target))
+                            || (targetIds.contains(owner) && callerIds.contains(target));
+                    if (!matchPair) {
+                        continue;
+                    }
+                    if (r.isConnected() || "ACCEPTED".equalsIgnoreCase(r.getStatus())) {
+                        connected = true;
+                    } else if ("PENDING".equalsIgnoreCase(r.getStatus())) {
+                        String sender = r.getSenderUserId() != null ? r.getSenderUserId().trim().toLowerCase(Locale.ROOT) : owner;
+                        if (callerIds.contains(sender)) {
+                            outgoingPending = true;
+                        } else {
+                            incomingPending = true;
+                        }
                     }
                 }
+                dto.setIsConnected(connected);
+                dto.setIsOutgoingPending(outgoingPending);
+                dto.setIsIncomingPending(incomingPending);
+                dto.setIsPending(outgoingPending || incomingPending);
+                dto.setConnectionStatus(connected ? "CONNECTED" : (outgoingPending ? "PENDING_OUTGOING" : (incomingPending ? "PENDING_INCOMING" : "NONE")));
             }
-            dto.setIsConnected(connected);
-            dto.setIsOutgoingPending(outgoingPending);
-            dto.setIsIncomingPending(incomingPending);
-            dto.setIsPending(outgoingPending || incomingPending);
-            dto.setConnectionStatus(connected ? "CONNECTED" : (outgoingPending ? "PENDING_OUTGOING" : (incomingPending ? "PENDING_INCOMING" : "NONE")));
         }
         if (settingsService != null) {
             String targetKey = (dto.getEmail() != null && !dto.getEmail().isBlank()) ? dto.getEmail() : dto.getUserId();
@@ -361,6 +359,20 @@ public class TalentService {
                     dto.setIsPending(false);
                     dto.setIsOutgoingPending(false);
                     dto.setIsIncomingPending(false);
+                }
+            }
+            if (!isCallerOwnerOfTalent(dto, callerIdentifier)) {
+                boolean viewerConnected = Boolean.TRUE.equals(dto.getIsConnected());
+                Map<String, Object> mediaPrefs = settingsService.getMediaPreferencesForUser(targetKey);
+                String videoVisibility = String.valueOf(mediaPrefs.get("videoPosts"));
+                if ("private".equalsIgnoreCase(videoVisibility)
+                        || ("connections".equalsIgnoreCase(videoVisibility) && !viewerConnected)) {
+                    dto.setShowreel(null);
+                }
+                String urlVisibility = String.valueOf(mediaPrefs.get("externalUrls"));
+                if ("private".equalsIgnoreCase(urlVisibility)
+                        || ("connections".equalsIgnoreCase(urlVisibility) && !viewerConnected)) {
+                    dto.setWebsiteUrl(null);
                 }
             }
         }

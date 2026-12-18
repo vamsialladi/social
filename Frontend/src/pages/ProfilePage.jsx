@@ -30,7 +30,7 @@ import PostModal from '../components/profile/PostModal';
 export default function ProfilePage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, loading: authLoading } = useAuth();
   const { showNotification } = useNotification();
 
   const [profile, setProfile] = useState(null);
@@ -52,6 +52,21 @@ export default function ProfilePage() {
   const [projectModalState, setProjectModalState] = useState({ open: false, data: null });
   const [showPostModal, setShowPostModal] = useState(false);
 
+  useEffect(() => {
+    if (!id || authLoading) return;
+
+    const profileRoute = `/social/${encodeURIComponent(decodeURIComponent(id).trim())}/profile`;
+    if (!isAuthenticated) {
+      navigate('/sign-in', {
+        replace: true,
+        state: { returnTo: profileRoute },
+      });
+      return;
+    }
+
+    navigate(profileRoute, { replace: true });
+  }, [authLoading, id, isAuthenticated, navigate]);
+
   // Load profile data
   const loadProfile = useCallback(async () => {
     setLoading(true);
@@ -64,6 +79,51 @@ export default function ProfilePage() {
       } else {
         // Specific talent or user profile
         data = await api.profile.getById(id);
+        if (!data) {
+          const directory = await api.profile.getDirectory();
+          const routeValue = decodeURIComponent(id).trim().toLowerCase();
+          const routeKey = routeValue.replace(/[^a-z0-9]+/gi, '');
+          const match = (Array.isArray(directory) ? directory : []).find((item) => {
+            const identifiers = [
+              item?.id,
+              item?.userId,
+              item?.publicUserId,
+              item?.profileId,
+            ].filter(Boolean).map((value) => String(value).trim().toLowerCase());
+            if (identifiers.includes(routeValue)) return true;
+
+            const names = [item?.name, item?.fullName, item?.displayName]
+              .filter(Boolean)
+              .map((value) => String(value).trim().toLowerCase());
+            if (names.includes(routeValue)) return true;
+
+            return names.some((name) => name.replace(/[^a-z0-9]+/gi, '') === routeKey);
+          });
+
+          if (match) {
+            const resolvedId = match.publicUserId || match.userId || match.profileId || match.id;
+            if (resolvedId) data = await api.profile.getById(resolvedId);
+          }
+        }
+
+        if (!data) {
+          const talent = await api.talents.getById(id);
+          const routeValue = decodeURIComponent(id).trim().toLowerCase();
+          const routeKey = routeValue.replace(/[^a-z0-9]+/gi, '');
+          const identifiers = [talent?.publicUserId, talent?.userId, talent?.profileId, talent?.id]
+            .filter(Boolean)
+            .map((value) => String(value).trim().toLowerCase());
+          const names = [talent?.name, talent?.fullName, talent?.displayName]
+            .filter(Boolean)
+            .map((value) => String(value).trim().toLowerCase());
+          const matchesRoute = identifiers.includes(routeValue)
+            || names.includes(routeValue)
+            || names.some((name) => name.replace(/[^a-z0-9]+/gi, '') === routeKey);
+
+          if (talent && matchesRoute) {
+            data = talent;
+          }
+        }
       }
 
       setProfile(data ? {
@@ -524,7 +584,7 @@ export default function ProfilePage() {
                         {endorsement.endorsementMessage}
                       </p>
                       <p style={{ color: 'var(--color-text-muted)', fontSize: '13px', margin: 0 }}>
-                        {endorsement.endorserName || 'TrueHunt member'}
+                        {endorsement.endorserName || ''}
                         {endorsement.endorserProfession ? ` · ${endorsement.endorserProfession}` : ''}
                       </p>
                     </article>

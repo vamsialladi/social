@@ -758,4 +758,159 @@ class FrontendBackendAlignmentIntegrationTest {
                         .header("Authorization", "Bearer " + ownerToken))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    void settingsVisibilityPublicConnectionsAndPrivateEnforcedEndToEnd() throws Exception {
+        long suffix = System.nanoTime();
+        String ownerEmail = "vis.e2e.owner." + suffix + "@truehunt.in";
+        String connEmail = "vis.e2e.conn." + suffix + "@truehunt.in";
+        String strangerEmail = "vis.e2e.stranger." + suffix + "@truehunt.in";
+
+        JsonNode ownerReg = registerUser("Vis E2E Owner", ownerEmail, uniqueIndianPhone(), "IN", "+91");
+        String ownerToken = ownerReg.path("token").asText();
+        String ownerId = ownerReg.path("userId").asText();
+
+        JsonNode connReg = registerUser("Vis E2E Conn", connEmail, uniqueIndianPhone(), "IN", "+91");
+        String connToken = connReg.path("token").asText();
+        String connId = connReg.path("userId").asText();
+
+        JsonNode strangerReg = registerUser("Vis E2E Stranger", strangerEmail, uniqueIndianPhone(), "IN", "+91");
+        String strangerToken = strangerReg.path("token").asText();
+
+        mockMvc.perform(post("/api/connections")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("talentId", connId))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(patch("/api/profiles/me")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"videos\":[{\"url\":\"/uploads/vis-reel.mp4\",\"name\":\"Vis Reel\"}],\"videoUrls\":[\"https://youtu.be/vis" + suffix + "\"],\"websiteUrl\":\"https://portfolio.example.com/" + suffix + "\"}"))
+                .andExpect(status().isOk());
+
+        // 1. Set photoPosts=connections, videoPosts=private, externalUrls=public
+        mockMvc.perform(patch("/api/settings/media-visibility")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"photoPosts\":\"connections\",\"videoPosts\":\"private\",\"externalUrls\":\"public\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.mediaPreferences.photoPosts").value("connections"))
+                .andExpect(jsonPath("$.data.mediaPreferences.videoPosts").value("private"))
+                .andExpect(jsonPath("$.data.mediaPreferences.externalUrls").value("public"));
+
+        // Create posts without explicit audience override (default composer behavior)
+        String photoText = "VisE2E photo " + suffix;
+        String videoText = "VisE2E video " + suffix;
+        String urlText = "VisE2E link https://example.com/" + suffix;
+
+        MvcResult photoRes = mockMvc.perform(post("/api/posts")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"" + photoText + "\",\"type\":\"post\",\"media\":{\"url\":\"/uploads/vis-" + suffix + ".jpg\",\"kind\":\"image\"}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.audience").value("connections"))
+                .andReturn();
+        String photoPostId = objectMapper.readTree(photoRes.getResponse().getContentAsString()).path("data").path("id").asText();
+
+        mockMvc.perform(post("/api/posts")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"" + videoText + "\",\"type\":\"post\",\"media\":{\"url\":\"/uploads/vis-" + suffix + ".mp4\",\"kind\":\"video\"}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.audience").value("private"));
+
+        mockMvc.perform(post("/api/posts")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"" + urlText + "\",\"type\":\"post\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.audience").value("public"));
+
+        // Connection saves the photo post while connected
+        mockMvc.perform(post("/api/posts/" + photoPostId + "/save")
+                        .header("Authorization", "Bearer " + connToken))
+                .andExpect(status().isOk());
+
+        // Owner sees all 3 posts
+        String ownerFeed = mockMvc.perform(get("/api/posts").header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(ownerFeed.contains(photoText));
+        assertTrue(ownerFeed.contains(videoText));
+        assertTrue(ownerFeed.contains(urlText));
+
+        // Connection sees photo (connections) & url (public), NOT video (private)
+        String connFeed = mockMvc.perform(get("/api/posts").header("Authorization", "Bearer " + connToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(connFeed.contains(photoText));
+        assertFalse(connFeed.contains(videoText));
+        assertTrue(connFeed.contains(urlText));
+
+        String connSearch = mockMvc.perform(get("/api/search").param("q", "VisE2E")
+                        .header("Authorization", "Bearer " + connToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(connSearch.contains(photoText));
+        assertFalse(connSearch.contains(videoText));
+        assertTrue(connSearch.contains(urlText));
+
+        // Connection sees websiteUrl (public), NOT showreel (private) on talents
+        String connTalent = mockMvc.perform(get("/api/talents/" + ownerId)
+                        .header("Authorization", "Bearer " + connToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(connTalent.contains("portfolio.example.com/" + suffix));
+        assertFalse(connTalent.contains("youtu.be/vis" + suffix));
+
+        // Stranger sees ONLY url (public), NOT photo (connections) and NOT video (private)
+        String strangerFeed = mockMvc.perform(get("/api/posts").header("Authorization", "Bearer " + strangerToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertFalse(strangerFeed.contains(photoText));
+        assertFalse(strangerFeed.contains(videoText));
+        assertTrue(strangerFeed.contains(urlText));
+
+        // Multi-attribute post (photo + URL): photoPosts=private + externalUrls=public -> stays private
+        String photoAndUrlText = "VisE2E combo https://example.org/" + suffix;
+        mockMvc.perform(patch("/api/settings/media-visibility")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"photoPosts\":\"private\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/posts")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"" + photoAndUrlText + "\",\"type\":\"post\",\"media\":{\"url\":\"/uploads/combo-" + suffix + ".jpg\",\"kind\":\"image\"}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.audience").value("private"));
+
+        mockMvc.perform(patch("/api/settings/media-visibility")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"externalUrls\":\"public\"}"))
+                .andExpect(status().isOk());
+
+        // Combo post must remain private (photoPosts=private) and connection's saved photo post is now unavailable
+        String connFeedAfterPrivate = mockMvc.perform(get("/api/posts").header("Authorization", "Bearer " + connToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertFalse(connFeedAfterPrivate.contains(photoAndUrlText));
+        assertFalse(connFeedAfterPrivate.contains(photoText));
+
+        String connSavedAfterPrivate = mockMvc.perform(get("/api/posts/saved").header("Authorization", "Bearer " + connToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertFalse(connSavedAfterPrivate.contains(photoText));
+        assertTrue(connSavedAfterPrivate.contains("\"ownerRemoved\":true"));
+
+        // Switching all 3 back to public shows them to stranger & anonymous
+        mockMvc.perform(patch("/api/settings/media-visibility")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"photoPosts\":\"public\",\"videoPosts\":\"public\",\"externalUrls\":\"public\"}"))
+                .andExpect(status().isOk());
+
+        String strangerFeedAllPublic = mockMvc.perform(get("/api/posts").header("Authorization", "Bearer " + strangerToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(strangerFeedAllPublic.contains(photoText));
+        assertTrue(strangerFeedAllPublic.contains(videoText));
+        assertTrue(strangerFeedAllPublic.contains(urlText));
+        assertTrue(strangerFeedAllPublic.contains(photoAndUrlText));
+    }
 }
