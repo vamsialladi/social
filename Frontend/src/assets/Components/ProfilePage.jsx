@@ -1,6 +1,6 @@
   import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
   import Cropper from 'react-easy-crop'
-  import { Building2, Check, Eye, EyeOff, Pencil, Trash2, UserPlus } from 'lucide-react'
+  import { Building2, Check, Eye, EyeOff, Pencil, Plus, Trash2, UserPlus } from 'lucide-react'
   import './StylePage.css'
   import api from '../../api'
   import { useAuth } from '../../context/AuthContext'
@@ -695,6 +695,11 @@
     const [isSavingCoverImage, setIsSavingCoverImage] = useState(false)
     const [coverImageError, setCoverImageError] = useState('')
     const coverImageInputRef = useRef(null)
+    const hasCoverImage = !isCoverImageRemoved && Boolean(
+      coverImagePreviewUrl ||
+      profileDetails.coverImageUrl ||
+      profileDetails.coverImage
+    )
     useEffect(() => {
       if (!coverImagePreviewUrl) return undefined
       return () => URL.revokeObjectURL(coverImagePreviewUrl)
@@ -3767,11 +3772,12 @@
                   <button
                     type="button"
                     className="cover-banner-trigger"
-                    aria-label="Open cover banner"
+                    aria-label={hasCoverImage ? 'Edit cover banner' : 'Add cover banner'}
                     onClick={() => setIsCoverEditorOpen(true)}
                     disabled={isSavingCoverImage}
                   >
-                    <Pencil size={17} aria-hidden="true" />
+                    {hasCoverImage ? <Pencil size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
+                    <span>{hasCoverImage ? 'Edit' : 'Add'}</span>
                   </button>
                 </>
               )}
@@ -3820,8 +3826,8 @@
                       onClick={() => coverImageInputRef.current?.click()}
                       disabled={isSavingCoverImage}
                     >
-                      <Pencil size={14} aria-hidden="true" />
-                      Edit
+                      {hasCoverImage ? <Pencil size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
+                      {hasCoverImage ? 'Edit' : 'Add'}
                     </button>
                     <button
                       type="button"
